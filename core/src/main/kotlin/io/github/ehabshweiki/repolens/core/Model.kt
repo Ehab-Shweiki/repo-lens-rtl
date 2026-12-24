@@ -352,6 +352,8 @@ data class ViewSettings(
     val noteHistoryCount: Int = 3,
     /** تحديث المستودعات في الخلفية مع إشعار بما تغيّر. */
     val background: BackgroundUpdates = BackgroundUpdates(),
+    /** وقت قراءة كل مستودع يُبلَّغ إلى تطبيق TaskLens على الجهاز ([ReadingReporter]، P4.53). */
+    val reportReading: Boolean = false,
 )
 
 /** شكل المقارنة في العارض. التلقائي يختار جنباً إلى جنب حين تكون الصفحة 840 بكسلاً فأعرض. */

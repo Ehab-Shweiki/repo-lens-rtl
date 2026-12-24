@@ -8,6 +8,12 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- تطبيق المهام TaskLens: وقت القراءة يُسلَّم إلى مزوّد المحتوى فيه إن كان على الجهاز وفعّل المستخدم
+         الخيار (P4.53). أندرويد 11 فأحدث لا يُري تطبيقاً آخر إلا بهذا الإعلان -->
+    <queries>
+        <provider android:authorities="io.github.ehabshweiki.tasklens.activity" />
+    </queries>
+
     <application
         android:name=".RepoLensApp"
         android:allowBackup="true"

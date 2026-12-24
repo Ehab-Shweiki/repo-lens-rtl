@@ -218,6 +218,10 @@
     <string name="notif_channel_updates_desc">ما تغيّر في مستودعاتك منذ آخر مرة فتحتها</string>
     <string name="notif_repos_changed">مستودعات فيها تغييرات جديدة: %1$d</string>
     <string name="notif_since_opened">منذ آخر مرة فتحته</string>
+    <string name="reading_title">وقت القراءة</string>
+    <string name="reading_enable">إبلاغ TaskLens بوقت القراءة</string>
+    <string name="reading_hint">ما دام مستودع مفتوحاً والشاشة تُستعمل، يذهب الوقت إلى تطبيق TaskLens على هذا الجهاز، فيسأل مرة لكل مستودع ثم يضيفه إلى مهمة المستودع. لا شيء يخرج من الجهاز.</string>
+    <string name="reading_not_installed">تطبيق TaskLens غير مثبَّت على هذا الجهاز.</string>
     <string name="about">حول التطبيق</string>
     <string name="version">الإصدار %1$s</string>
     <string name="label_front_matter">ترويسة الملف</string>

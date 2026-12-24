@@ -1335,3 +1335,15 @@ Android and Windows, with a GitHub account that may write gists ([report](report
 | MT-637 | *Share a repository's notes* -> *Share…* next to a repository; send the link to another account or device without an account; there *Others' notes* -> paste -> *Add* | *Added N notes by <name>*; in that repository's files the notes show with the writer's name and cannot be edited or deleted | not run |
 | MT-638 | Change a shared note and sync; *Refresh* on the reader; then the switch beside the link, *Remove*; then *Stop sharing* and *Refresh* on another reader | The change arrives; the switch hides and shows the notes, *Remove* removes them; after stopping: *The link no longer works* | not run |
 | MT-639 | The owner adds *Account permissions -> Gists: Read and write* to the GitHub App; a user signed in with GitHub accepts it, then turns on sync | Before: *The account may not write gists*; after: sync works | not run |
+
+## Reading time reported to TaskLens (P4.53)
+
+Android, with the TaskLens app installed on the same phone ([report](reports/2026-12-24-p4.53.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-640 | Without TaskLens installed: Settings -> *General* -> *Reading time* | The switch is off and cannot be changed; under it *The TaskLens app is not installed on this device.* | not run |
+| MT-641 | Install TaskLens; back in Settings switch *Report reading time to TaskLens* on; open a repository from a site, read and scroll for two minutes; press Home | A notification of TaskLens asks *Record the work on owner/name?*, reported by *RepoLens RTL*; in TaskLens the same question waits on the first screen; after *Record* a task named after the repository has the two minutes | not run |
+| MT-642 | Read the same repository for six minutes more, then another repository for a minute, then stay a minute on the home screen of RepoLens RTL; open TaskLens | The first repository's task has eight minutes without a new question (its time grows during the reading, every five minutes, and at the end); a second question asks about the other repository; the minute on the home screen is nowhere | not run |
+| MT-643 | Open a file with the app from the file manager and read it for a minute; switch the setting off and read a repository for a minute; in TaskLens's settings switch a repository off and read it | Nothing new in TaskLens in any of the three | not run |
+

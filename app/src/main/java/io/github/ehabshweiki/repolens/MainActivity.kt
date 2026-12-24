@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.SystemBarStyle
@@ -147,7 +148,24 @@ class MainActivity : ComponentActivity() {
                 return true
             }
         }
+        vm.touched()
         return super.dispatchKeyEvent(event)
+    }
+
+    /** كل لمسة تقول إن المستخدم يقرأ: وقت القراءة المبلَّغ إلى TaskLens يقف بعد سكون (P4.53). */
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        vm.touched()
+        return super.dispatchTouchEvent(event)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.setForeground(true)
+    }
+
+    override fun onPause() {
+        vm.setForeground(false)
+        super.onPause()
     }
 
     private fun openExternal(url: String) {

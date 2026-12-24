@@ -151,3 +151,14 @@
 - **APK files made in a session go to the owner in the chat** (owner, 2026-12-10, "attach
   the apk files here too if you made them"): build the signed release, check its
   signature and send it with `SendUserFile`.
+- **Maven Central refuses this kind of session** at times (404 with `retry-after`): a Gradle
+  init script in `~/.gradle/init.d` (never in the repository) puts Google's mirror
+  `https://maven-central.storage-download.googleapis.com/maven2/` in its place. Two Gradle
+  daemons at once (another repository's too) run out of memory: stop the other first.
+- **A property of the view model declared after `init`** is still null while `init` runs, and
+  `viewModelScope.launch` starts at once on the main thread: a coroutine started in `init`
+  that reads it crashes the app at start, and no test here sees it. Declare what `init` uses
+  above it.
+- **TaskLens** ([its repository](https://github.com/Ehab-Shweiki/task-lens)) is the owner's task
+  app; RepoLens RTL reports reading time to it (P4.53) by the activity record of its
+  contract. A change of the record is made there first.

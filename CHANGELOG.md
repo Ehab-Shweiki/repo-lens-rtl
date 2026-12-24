@@ -6,6 +6,12 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.53 Reading time reported to TaskLens
+
+- **Report reading time to TaskLens** (Settings -> *General*, off until switched on, Android): while a
+  repository is open and the screen is used, the time goes to the TaskLens app on the same device, which
+  asks once for each repository and adds it to the repository's task. Nothing leaves the device.
+
 ### P4.52 Notes through GitHub
 
 - **Sync notes between your devices** through one secret gist in your GitHub account: no commits and no

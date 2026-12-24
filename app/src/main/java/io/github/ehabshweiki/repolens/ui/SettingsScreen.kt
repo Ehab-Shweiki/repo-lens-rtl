@@ -36,6 +36,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import io.github.ehabshweiki.repolens.BuildConfig
 import io.github.ehabshweiki.repolens.SettingsTab
 import io.github.ehabshweiki.repolens.R
@@ -52,6 +54,7 @@ import io.github.ehabshweiki.repolens.core.TextDirection
 import io.github.ehabshweiki.repolens.core.ThemeMode
 import io.github.ehabshweiki.repolens.core.ViewSettings
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.ehabshweiki.repolens.data.TaskLensLink
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -141,6 +144,8 @@ fun SettingsScreen(env: ScreenEnv) {
                     SettingsTab.NOTES -> NotesSyncSection(vm, env.state.accounts, env.state.repos)
                     SettingsTab.GENERAL -> {
                         BackgroundSettings(s.background) { b -> vm.updateSettings { it.copy(background = b) } }
+                        HorizontalDivider()
+                        ReadingTimeSettings(s.reportReading) { on -> vm.updateSettings { it.copy(reportReading = on) } }
                         HorizontalDivider()
                         Text(stringResource(R.string.about), style = MaterialTheme.typography.titleSmall)
                         Text(stringResource(R.string.version, BuildConfig.VERSION_NAME), style = MaterialTheme.typography.bodySmall)
@@ -291,3 +296,21 @@ private fun BackgroundSettings(b: BackgroundUpdates, onChange: (BackgroundUpdate
         Text(stringResource(R.string.bg_notifications_off), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
     }
 }
+
+/**
+ * وقت القراءة إلى تطبيق المهام TaskLens (P4.53): مفتاح واحد، يعمل حين يكون TaskLens على الجهاز. وجوده يُفحص
+ * عند كل عودة إلى الشاشة (قد يُثبَّت والإعدادات مفتوحة).
+ */
+@Composable
+private fun ReadingTimeSettings(on: Boolean, onChange: (Boolean) -> Unit) {
+    val context = LocalContext.current
+    var installed by remember { mutableStateOf(TaskLensLink.installed(context)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { installed = TaskLensLink.installed(context) }
+    Text(stringResource(R.string.reading_title), style = MaterialTheme.typography.titleSmall)
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(stringResource(R.string.reading_enable), Modifier.weight(1f))
+        Switch(checked = on && installed, enabled = installed, onCheckedChange = onChange)
+    }
+    Hint(if (installed) R.string.reading_hint else R.string.reading_not_installed)
+}
+

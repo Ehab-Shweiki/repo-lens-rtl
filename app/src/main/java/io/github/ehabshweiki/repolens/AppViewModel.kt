@@ -97,8 +97,11 @@ import io.github.ehabshweiki.repolens.core.gitErrorKind
 import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
 import io.github.ehabshweiki.repolens.background.UpdateNotifications
 import io.github.ehabshweiki.repolens.background.UpdateSchedule
+import io.github.ehabshweiki.repolens.core.ReadingReporter
+import io.github.ehabshweiki.repolens.core.ReadingTime
 import io.github.ehabshweiki.repolens.data.Progress
 import io.github.ehabshweiki.repolens.data.ProgressReporter
+import io.github.ehabshweiki.repolens.data.TaskLensLink
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -107,6 +110,8 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -292,6 +297,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private data class ListPos(val entry: Int, val first: Int, val offset: Int)
     private val lists = ConcurrentHashMap<String, ListPos>()
 
+    // وقت القراءة إلى TaskLens (P4.53). قبل init: المهمة التي تبدأ فيه تقرأ هذه الحقول فوراً
+    private val reading = ReadingReporter(ReadingTime.deviceName(Build.MODEL))
+    private val readingSink = TaskLensLink.sink(app)
+    private val foreground = MutableStateFlow(false)
+    @Volatile private var touchedAt = 0L
+
     init {
         // استنساخ لم يكتمل (أُغلق التطبيق أثناءه) لا يُستأنف: نحذفه ليُضاف من جديد
         val unfinished = _state.value.repos.filter { it.lastFetchedAt == null }
@@ -342,6 +353,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             _state.map { it.workspace.activeTab?.location }.distinctUntilChanged().collect { l ->
                 val p = _comparePick.value ?: return@collect
                 if (l !is Location.Dir || l.repoId != p.repoId) _comparePick.value = null
+            }
+        }
+        // وقت القراءة إلى TaskLens (P4.53): المستودع الذي أمام المستخدم، ما دام التطبيق في الواجهة والخيار مفعّلاً.
+        // كل تغيّر يُنهي مدة ويبدأ أخرى، وأثناء القراءة نبضة دورية تُسلِّم المدة بما بلغته
+        viewModelScope.launch {
+            val shown = _state.map { s ->
+                if (s.settings.reportReading) ReadingTime.addressOf(s.repo(s.workspace.activeTab?.location?.repoId)) else null
+            }.distinctUntilChanged()
+            combine(foreground, shown) { front, address -> address.takeIf { front } }.distinctUntilChanged().collectLatest { address ->
+                reading.show(address, System.currentTimeMillis())
+                deliverReading()
+                while (address != null) {
+                    delay(READING_BEAT)
+                    reading.beat(System.currentTimeMillis())
+                    deliverReading()
+                }
             }
         }
         runCatching { connectivity?.registerDefaultNetworkCallback(networkCallback) }
@@ -409,6 +436,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (list != null && list.entry == t.index) scrolled.withList(list.first, list.offset) else scrolled
             })
         }
+    }
+
+    /** النشاط أمام المستخدم والشاشة مضاءة (onResume)، أو لا (onPause): خارجها لا يُحسب وقت قراءة. */
+    fun setForeground(on: Boolean) {
+        foreground.value = on
+    }
+
+    /** لمسة أو مفتاح: القراءة جارية. تُهمَل اللمسات المتقاربة (سحب الإصبع يرسل العشرات في الثانية). */
+    fun touched() {
+        val now = System.currentTimeMillis()
+        if (now - touchedAt in 0 until TOUCH_GAP) return
+        touchedAt = now
+        if (!foreground.value || !_state.value.settings.reportReading) return
+        reading.touched(now)
+        deliverReading()
+    }
+
+    private fun deliverReading() {
+        if (reading.pending.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) { reading.flush(readingSink) }
     }
 
     fun saveNow() {
@@ -2096,5 +2143,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private companion object {
         const val MAX_COMMITS_READ = 20
         const val OPENED_REFRESH_MS = 5 * 60_000L
+
+        /** كل كم تُسلَّم مدة القراءة الجارية إلى TaskLens، وأقل ما بين لمستين تُحسبان. */
+        const val READING_BEAT = 5 * 60_000L
+        const val TOUCH_GAP = 5_000L
     }
 }

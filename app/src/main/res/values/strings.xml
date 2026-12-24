@@ -218,6 +218,10 @@
     <string name="notif_channel_updates_desc">What changed in your repositories since you last opened them</string>
     <string name="notif_repos_changed">Repositories with new changes: %1$d</string>
     <string name="notif_since_opened">Since you last opened it</string>
+    <string name="reading_title">Reading time</string>
+    <string name="reading_enable">Report reading time to TaskLens</string>
+    <string name="reading_hint">While a repository is open and you are using the screen, the time goes to the TaskLens app on this device, which asks you once for each repository and adds it to the repository\'s task. Nothing leaves the device.</string>
+    <string name="reading_not_installed">The TaskLens app is not installed on this device.</string>
     <string name="about">About</string>
     <string name="version">Version %1$s</string>
     <string name="label_front_matter">Front matter</string>
