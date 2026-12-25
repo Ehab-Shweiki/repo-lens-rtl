@@ -38,11 +38,14 @@ object ReadingTime {
 
     private val WEB_PORT = Regex("""^https?://(?:[^@/]+@)?[^/:]+(:\d+)/""", RegexOption.IGNORE_CASE)
 
-    /** اسم الجهاز من طرازه: أحرف صغيرة وأرقام وشرطات، ثابت في كل سجلات الجهاز («phone-pixel-8»). */
-    fun deviceName(model: String): String {
+    /**
+     * اسم الجهاز من طرازه أو اسمه على الشبكة: أحرف صغيرة وأرقام وشرطات، ثابت في كل سجلات الجهاز
+     * («phone-pixel-8»، وعلى الحاسوب [kind] «pc»: «pc-office»).
+     */
+    fun deviceName(model: String, kind: String = "phone"): String {
         val word = model.lowercase().map { if (it in 'a'..'z' || it in '0'..'9') it else '-' }.joinToString("")
             .replace(Regex("-+"), "-").trim('-').take(DEVICE_LENGTH).trim('-')
-        return if (word.isEmpty()) "phone" else "phone-$word"
+        return if (word.isEmpty()) kind else "$kind-$word"
     }
 
     /**
@@ -136,6 +139,11 @@ fun interface ReadingSink {
     fun send(text: String): SendResult
 }
 
+/** جهة تستلم السجلات دفعة واحدة: على الحاسوب ملف هذا الجهاز في مستودع بيانات TaskLens ([DataRepoSink]). */
+fun interface ReadingBatch {
+    fun send(texts: List<String>): SendResult
+}
+
 /**
  * يجمع بين [ReadingTracker] والتسليم: الأحداث ([show]، [touched]، [beat]) تأتي من خيط الواجهة ولا تنتظر
  * شيئاً، و[flush] يُسلِّم ما تجمّع من خيط آخر. السجل الذي ينمو يحلّ محل نسخته الأقدم إن لم تُرسَل بعد.
@@ -172,6 +180,26 @@ class ReadingReporter(private val device: String, private val tracker: ReadingTr
             }
         }
         taken
+    }
+
+    /**
+     * يُسلِّم كل ما ينتظر دفعة واحدة إلى [batch] (ملف في مستودع: كتابة واحدة لا كتابة لكل سجل) ويعيد عدد ما
+     * وصل. ما لم يصل يبقى كله للمرة التالية، وكذلك إن رمى [batch] خطأ.
+     */
+    fun flushTogether(batch: ReadingBatch): Int = synchronized(sending) {
+        val all = snapshot()
+        if (all.isEmpty()) return@synchronized 0
+        when (batch.send(all.map { ReadingTime.recordText(it.second, device) })) {
+            SendResult.TAKEN -> {
+                synchronized(this) { all.forEach { (key, stretch) -> if (waiting[key] == stretch) waiting.remove(key) } }
+                all.size
+            }
+            SendResult.LATER -> 0
+            SendResult.NO_RECEIVER -> {
+                synchronized(this) { waiting.clear() }
+                0
+            }
+        }
     }
 
     @Synchronized private fun snapshot(): List<Pair<String, ReadingStretch>> = waiting.entries.map { it.key to it.value }

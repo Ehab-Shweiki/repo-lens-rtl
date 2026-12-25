@@ -354,6 +354,11 @@ data class ViewSettings(
     val background: BackgroundUpdates = BackgroundUpdates(),
     /** وقت قراءة كل مستودع يُبلَّغ إلى تطبيق TaskLens على الجهاز ([ReadingReporter]، P4.53). */
     val reportReading: Boolean = false,
+    /**
+     * على الحاسوب: مستودع بيانات TaskLens («owner/name») الذي يُكتب فيه وقت القراءة ([ReadingChannel]، P4.54).
+     * فارغ: لا يُبلَّغ شيء.
+     */
+    val readingRepo: String = "",
 )
 
 /** شكل المقارنة في العارض. التلقائي يختار جنباً إلى جنب حين تكون الصفحة 840 بكسلاً فأعرض. */

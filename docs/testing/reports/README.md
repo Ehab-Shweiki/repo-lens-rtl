@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-24 | P4.53 | 136 pass | 290 pass (10 new); desktop 77 pass | not run (the emulator was not used) | MT-640 - MT-643 **not run** | [P4.53](2026-12-24-p4.53.md) |
+| this commit | 2026-12-25 | P4.54 | 136 pass | 298 pass (8 new); desktop 83 pass (6 new) | not run (the emulator was not used) | MT-644 - MT-647 **not run** | [P4.54](2026-12-25-p4.54.md) |
+| `2a85707` | 2026-12-24 | P4.53 | 136 pass | 290 pass (10 new); desktop 77 pass | not run (the emulator was not used) | MT-640 - MT-643 **not run** | [P4.53](2026-12-24-p4.53.md) |
 | `8d2e44a` | 2026-12-18 | P4.52 | 136 pass | 280 pass (8 new); desktop 77 pass (1 new) | not run (the emulator was not used) | MT-634 - MT-639 **not run** | [P4.52](2026-12-18-p4.52.md) |
 | `c07d452` | 2026-12-18 | P4.51 | 136 pass | 272 pass (4 new); desktop 76 pass (2 new) | not run (the emulator was not used) | MT-629 - MT-633 **not run** | [P4.51](2026-12-18-p4.51.md) |
 | `2b5a2c4` | 2026-12-18 | P4.50 | not changed | 268 pass (4 new); desktop 74 pass (1 new) | not run (the emulator was not used) | MT-626 - MT-628 **not run** | [P4.50](2026-12-18-p4.50.md) |

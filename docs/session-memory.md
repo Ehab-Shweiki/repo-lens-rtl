@@ -160,5 +160,8 @@
   that reads it crashes the app at start, and no test here sees it. Declare what `init` uses
   above it.
 - **TaskLens** ([its repository](https://github.com/Ehab-Shweiki/task-lens)) is the owner's task
-  app; RepoLens RTL reports reading time to it (P4.53) by the activity record of its
-  contract. A change of the record is made there first.
+  app; RepoLens RTL reports reading time to it by the activity record of its contract: on
+  the phone to its provider (P4.53), on the desktop into `activity/<device>-reader.jsonl`
+  of its private data repository on GitHub (P4.54, its ADR-0005). A change of the record
+  or of the channel is made there first. The fake GitHub answers `contents` and
+  `git/blobs`; a session never writes to the owner's repositories on the real GitHub.

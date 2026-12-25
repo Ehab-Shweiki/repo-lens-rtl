@@ -1347,3 +1347,15 @@ Android, with the TaskLens app installed on the same phone ([report](reports/202
 | MT-642 | Read the same repository for six minutes more, then another repository for a minute, then stay a minute on the home screen of RepoLens RTL; open TaskLens | The first repository's task has eight minutes without a new question (its time grows during the reading, every five minutes, and at the end); a second question asks about the other repository; the minute on the home screen is nowhere | not run |
 | MT-643 | Open a file with the app from the file manager and read it for a minute; switch the setting off and read a repository for a minute; in TaskLens's settings switch a repository off and read it | Nothing new in TaskLens in any of the three | not run |
 
+## Reading time from the desktop app (P4.54)
+
+Windows, with TaskLens's private data repository on GitHub and TaskLens on the phone connected to it
+(its *Settings - Other devices*). **Not run**: the app was not started on Windows and nothing was written
+to the real GitHub ([report](reports/2026-12-25-p4.54.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-644 | Settings -> *General* -> *Reading time to TaskLens*: type `owner` and then a full `owner/name`; press *Save* | With `owner` alone the field is red, *Write the name as owner/name (a repository on GitHub).* and *Save* is off; with the full name *Save* works and the text under the field names this computer's file `activity/pc-<name>-reader.jsonl` | not run |
+| MT-645 | With an account signed in by a fine-grained token (*Contents: Read and write* on the data repository): open a repository from GitHub, read and scroll for twelve minutes, then close the app from the tray's *Quit* | On github.com the data repository has `activity/pc-<name>-reader.jsonl` with two lines for that repository, the same `start`, the second `end` later (written at ten minutes and at the close), in commits named `activity: pc-<name> reader`. After *Update now* in TaskLens (and a yes for that repository, once) its task has the twelve minutes | not run |
+| MT-646 | Read the same repository on the phone (RepoLens RTL with *Report reading time to TaskLens* on) and on the computer during the same ten minutes; update TaskLens | The task grew by ten minutes, not twenty | not run |
+| MT-647 | Sign out the token account so that only the GitHub App sign-in is left, read for ten minutes and open the settings; then switch to another window for ten minutes; then empty the field and save | Under the field, in red, that the GitHub App reads contents and an account with a token that has *Contents: Read and write* is needed; nothing new on github.com, and after the token account is back the waiting minutes are written. The ten minutes in the other window are in no line. With the field empty nothing is written any more | not run |

@@ -393,6 +393,7 @@ fun SettingsDialog(
     onChange: ((ViewSettings) -> ViewSettings) -> Unit,
     onShortcuts: () -> Unit,
     notes: (@Composable () -> Unit)? = null,
+    reading: (@Composable () -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     AppAlertDialog(
@@ -414,7 +415,11 @@ fun SettingsDialog(
                         when {
                             tab == 0 -> DisplaySettings(settings, onChange)
                             notes != null && tab == 1 -> notes()
-                            else -> GeneralSettings(settings, onChange, onShortcuts)
+                            else -> {
+                                GeneralSettings(settings, onChange, onShortcuts)
+                                // وقت القراءة إلى TaskLens (P4.54)
+                                reading?.invoke()
+                            }
                         }
                     }
                 }

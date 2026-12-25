@@ -98,6 +98,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -170,6 +171,11 @@ fun main(args: Array<String>) {
         // التحديث في الخلفية: إغلاق النافذة يُبقي التطبيق في منطقة الإشعارات ليفحص في موعده
         val inTray = background.enabled && isTraySupported
         val quit = {
+            // وقت القراءة (P4.54): المدة الجارية تنتهي، وما ينتظر يُكتب قبل الخروج إن أمكن في ثوانٍ
+            model.reading.front(false)
+            if (model.reading.waiting > 0) {
+                Thread({ runCatching { model.reading.deliver() } }, "reading-flush").apply { isDaemon = true; start(); join(DesktopReading.CLOSING_WAIT) }
+            }
             listening?.close()
             viewer.close()
             Chromium.dispose()
@@ -241,6 +247,18 @@ fun main(args: Array<String>) {
                 snapshotFlow { windowState.size to windowState.placement }.collectLatest { (size, placement) ->
                     delay(600)
                     model.keepWindow(size.width.value, size.height.value, placement != WindowPlacement.Floating)
+                }
+            }
+            // وقت القراءة إلى TaskLens (P4.54): يُحسب ما دامت النافذة أمام المستخدم وفيها مستودع. كل تغيّر (نافذة
+            // أخرى، تبويب آخر، إعداد آخر) يُنهي مدة ويبدأ أخرى، وأثناء القراءة نبضة دورية تكتب المدة بما بلغته
+            val inFront = visible && LocalWindowInfo.current.isWindowFocused
+            LaunchedEffect(inFront, model.tab?.location?.repoId, model.state.settings.readingRepo) {
+                model.reading.front(inFront)
+                withContext(Dispatchers.IO) { model.reading.deliver() }
+                while (inFront) {
+                    delay(DesktopReading.BEAT)
+                    model.reading.beat()
+                    withContext(Dispatchers.IO) { model.reading.deliver() }
                 }
             }
             // النافذة تعود من منطقة الإشعارات أمام غيرها
@@ -486,7 +504,9 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 PointerButton.Forward -> model.forward()
                 else -> {}
             }
-        }.onPreviewKeyEvent { e ->
+        }.onPointerEvent(PointerEventType.Move) { model.reading.touched() }.onPointerEvent(PointerEventType.Scroll) { model.reading.touched() }.onPreviewKeyEvent { e ->
+            // حركة من القارئ (P4.54)
+            model.reading.touched()
             if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
             val s = Shortcuts.of(e.key.nativeKeyCode, e.isCtrlPressed, e.isShiftPressed, e.isAltPressed) ?: return@onPreviewKeyEvent false
             perform(s)
@@ -502,7 +522,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 AccountButton(model) { accountOpen = true }
             }
             model.details?.let { DetailsDialog(it, model::closeDetails) }
-            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }, notes = { NotesSyncSettings(model) }) { settingsOpen = false }
+            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }, notes = { NotesSyncSettings(model) }, reading = { ReadingSettings(model) }) { settingsOpen = false }
             if (helpOpen) ShortcutsDialog { helpOpen = false }
             if (accountOpen) AccountDialog(model) { accountOpen = false }
             // مستودع يحتاج حساباً (خاص، أو تعليقات بلا حساب GitHub): يُختار له من الحسابات التي على خادمه

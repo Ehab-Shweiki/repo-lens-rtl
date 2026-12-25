@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.54 Reading time from the desktop app
+
+- **Reading time to TaskLens from the desktop app** (Settings -> *General* -> *Reading time to TaskLens*,
+  nothing until a repository is named there): while the window is in front, a repository is open and the
+  mouse or the keyboard is used, the time is written to this computer's file
+  (`activity/pc-<name>-reader.jsonl`) in the private TaskLens data repository on GitHub, where TaskLens
+  reads it on the phone. It needs a GitHub account signed in with a token that may write that repository.
+  Reading on the phone and on the computer at the same time is counted once by TaskLens.
+
 ### P4.53 Reading time reported to TaskLens
 
 - **Report reading time to TaskLens** (Settings -> *General*, off until switched on, Android): while a

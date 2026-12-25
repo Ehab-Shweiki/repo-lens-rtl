@@ -83,6 +83,28 @@ class FakeGitHub(
     val created = CopyOnWriteArrayList<Created>()
 
     /**
+     * ملفات مستودعات تُقرأ وتُكتب عبر الواجهة (contents، P4.54): owner/name ← (المسار ← النص). مستودع هنا
+     * موجود للواجهة ولو لم يكن له مجلد git.
+     */
+    val files = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
+
+    /** رسائل الـ commits التي كتبتها الواجهة في [files]، بترتيبها («owner/name: الرسالة»). */
+    val commits = CopyOnWriteArrayList<String>()
+
+    /** أكبر ملف يُعاد محتواه مع وصفه؛ فوقه يُقرأ من git/blobs (GitHub: 1 MiB). */
+    @Volatile var inlineLimit: Int = 1 shl 20
+
+    /** يُنفَّذ مرة قبل الكتابة التالية في [files]: ليغيّر الاختبار الملف «في الأثناء». */
+    @Volatile var beforeWrite: (() -> Unit)? = null
+
+    /** اسم المحتوى كما يسمّيه git (blob). */
+    fun blobSha(bytes: ByteArray): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-1")
+        digest.update("blob ${bytes.size}\u0000".toByteArray())
+        return digest.digest(bytes).joinToString("") { "%02x".format(it) }
+    }
+
+    /**
      * التعليقات الموجودة «على GitHub» كما تُعاد في القوائم: ما أنشأه أي مستخدم عبر الواجهة، وما يضيفه
      * الاختبار مباشرة. في كل عنصر الحقل _repo، ومع تعليق المراجعة _pull.
      */
@@ -583,7 +605,87 @@ class FakeGitHub(
 
     // ───────── واجهة المستودع: ما يحتاجه إرسال التعليقات ─────────
 
+    /**
+     * ملفات المستودع عبر الواجهة (P4.54): قراءة ملف من [files]، وكتابته مكان المحتوى الذي قُرئ، وقراءة محتوى
+     * باسمه. يعيد false لما ليس من هذه الطلبات.
+     */
+    private fun filesApi(ex: HttpExchange, token: String, repo: String, rest: String): Boolean {
+        val method = ex.requestMethod
+        val stored = files[repo] ?: return false
+
+        fun allowed(level: String): Boolean {
+            // «contents»: لا قراءة ولا كتابة؛ «contents:write»: يقرأ ولا يكتب (كدخول تطبيق GitHub)
+            val lacks = missing[token].orEmpty()
+            if ("contents" !in lacks && !(level == "write" && "contents:write" in lacks)) return true
+            ex.responseHeaders.add("X-Accepted-GitHub-Permissions", "contents=$level")
+            ex.reply(403, """{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest"}""")
+            return false
+        }
+
+        fun invalid(field: String, message: String) = ex.reply(
+            422,
+            buildJsonObject {
+                put("message", "Validation Failed")
+                put("errors", buildJsonArray { add(buildJsonObject { put("resource", "Contents"); put("code", "custom"); put("field", field); put("message", message) }) })
+            }.toString(),
+        )
+
+        if (rest.startsWith("git/blobs/") && method == "GET") {
+            if (!allowed("read")) return true
+            val wanted = rest.removePrefix("git/blobs/")
+            val text = stored.values.firstOrNull { blobSha(it.toByteArray()) == wanted }
+            if (text == null) ex.reply(404, NOT_FOUND) else {
+                ex.reply(200, buildJsonObject { put("sha", wanted); put("encoding", "base64"); put("content", java.util.Base64.getMimeEncoder().encodeToString(text.toByteArray())) }.toString())
+            }
+            return true
+        }
+        if (!rest.startsWith("contents/")) return false
+        val path = java.net.URLDecoder.decode(rest.removePrefix("contents/"), "UTF-8")
+        when (method) {
+            "GET" -> {
+                if (!allowed("read")) return true
+                val text = stored[path]
+                if (text == null) {
+                    ex.reply(404, NOT_FOUND)
+                    return true
+                }
+                val bytes = text.toByteArray()
+                // فوق [inlineLimit] لا يُعاد المحتوى، كما يفعل GitHub فوق 1 MiB
+                val content = if (bytes.size > inlineLimit) "" else java.util.Base64.getMimeEncoder().encodeToString(bytes)
+                ex.reply(200, buildJsonObject {
+                    put("type", "file"); put("path", path); put("sha", blobSha(bytes)); put("size", bytes.size)
+                    put("encoding", if (content.isEmpty() && bytes.isNotEmpty()) "none" else "base64"); put("content", content)
+                }.toString())
+            }
+            "PUT" -> {
+                if (!allowed("write")) return true
+                val sent = runCatching { Json.parseToJsonElement(ex.requestBody.readBytes().toString(Charsets.UTF_8)) as JsonObject }.getOrNull()
+                val had = stored[path]
+                val sha = sent?.text("sha")
+                val bytes = runCatching { java.util.Base64.getMimeDecoder().decode(sent?.text("content").orEmpty()) }.getOrNull()
+                when {
+                    sent == null -> ex.reply(400, """{"message":"Problems parsing JSON"}""")
+                    had != null && sha == null -> invalid("sha", "\"sha\" wasn't supplied.")
+                    had == null && sha != null -> ex.reply(404, NOT_FOUND)
+                    had != null && sha != blobSha(had.toByteArray()) -> ex.reply(409, """{"message":"$path does not match $sha"}""")
+                    bytes == null -> invalid("content", "content is not valid Base64")
+                    else -> {
+                        beforeWrite?.let { hook -> beforeWrite = null; hook() }
+                        if (stored[path] != had) ex.reply(409, """{"message":"$path does not match $sha"}""") else {
+                            stored[path] = bytes.toString(Charsets.UTF_8)
+                            commits += "$repo: ${sent.text("message")}"
+                            ex.reply(if (had == null) 201 else 200, buildJsonObject { putJsonObject("content") { put("path", path); put("sha", blobSha(bytes)) } }.toString())
+                        }
+                    }
+                }
+            }
+            else -> return false
+        }
+        return true
+    }
+
     private fun repoApi(ex: HttpExchange, token: String, user: User, repo: String, rest: String) {
+        if (files.containsKey(repo) && reaches(token, user, repo) && filesApi(ex, token, repo, rest)) return
         val dir = reposRoot?.let { File(it, "$repo.git") }
         // مستودع غير موجود أو لم يُمنح للرمز: الجواب واحد، كما في GitHub
         if (dir == null || !dir.isDirectory || !reaches(token, user, repo)) return ex.reply(404, NOT_FOUND)

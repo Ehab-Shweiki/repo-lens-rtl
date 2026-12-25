@@ -209,6 +209,14 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** التحديث في الخلفية: فحص في موعده ما دام التطبيق يعمل، وإشعار بما تغيّر (P5.4). */
     val background = DesktopBackground(this)
 
+    /** وقت القراءة إلى مستودع بيانات TaskLens (P4.54)؛ لا يفعل شيئاً ما دام إعداده فارغاً. */
+    val reading = DesktopReading(
+        setting = { state.settings.readingRepo },
+        shown = { state.repo(tab?.location?.repoId) },
+        accounts = { state.accounts },
+        call = { account, block -> withAccount(account) { token -> block(GitHubApi(token, HostApis.endpoints(account))) } },
+    )
+
     // ───── مقاسات الواجهة (P5.5) ─────
 
     private val layoutStore = DesktopLayoutStore(File(base, "layout.json"))
@@ -1752,6 +1760,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * غيّرها المستخدم تُحفظ للملف (P5.9)؛ ورابط إلى عنوان غير موجود في الملف يُقال، كما في أندرويد.
      */
     override fun onMessage(message: JsonObject) {
+        // كل رسالة من العارض (تمرير، نقرة، تحديد) حركة من القارئ (P4.54)
+        reading.touched()
         when (message["type"]?.jsonPrimitive?.contentOrNull) {
             "scroll" -> {
                 val y = message["y"]?.jsonPrimitive?.intOrNull ?: return

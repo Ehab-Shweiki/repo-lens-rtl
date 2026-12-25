@@ -170,6 +170,9 @@ data class Installation(
 /** ما يصل إليه الدخول: المستودعات (الأحدث تغييراً أولاً)، وأين ثُبّت تطبيق GitHub (فارغة للرمز الملصوق). */
 data class Reachable(val repos: List<RepoInfo>, val installations: List<Installation> = emptyList())
 
+/** ملف نصي في مستودع كما يحفظه GitHub: [text] نصّه، و[sha] اسم محتواه الذي يلزم لاستبداله. */
+data class RepoFile(val text: String, val sha: String)
+
 class HttpRequest(val method: String, val url: String, val headers: Map<String, String>, val body: String? = null)
 
 /** @param headers بأسماء صغيرة الأحرف. */
@@ -631,6 +634,56 @@ class GitHubApi(
         }
         val res = call("POST", "${repo.apiPath}/issues", payload)
         return posted(res, (res.json() as? JsonObject)?.int("number"))
+    }
+
+    // ───────── ملف في مستودع (P4.54): سجلات وقت القراءة في مستودع بيانات TaskLens ─────────
+
+    /**
+     * الملف النصي [path] من الفرع الافتراضي للمستودع، أو null إن لم يوجد (أو لم يوجد المستودع لهذا الرمز:
+     * الجواب واحد عند GitHub). ملف فوق 1 MiB يعيده GitHub بلا محتوى، فيُقرأ من واجهة blobs باسم محتواه.
+     */
+    fun fileText(repo: RemoteIdentity, path: String): RepoFile? {
+        val o = try {
+            call("GET", "${repo.apiPath}/contents/${filePath(path)}").json() as? JsonObject
+        } catch (e: GitHubException) {
+            if (e.kind == GitHubErrorKind.NOT_FOUND) return null
+            throw e
+        } ?: throw GitHubException(GitHubErrorKind.INVALID, "Not a file: $path")
+        val sha = o.string("sha") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub named no sha for $path")
+        if (o.string("type") != "file") throw GitHubException(GitHubErrorKind.INVALID, "Not a file: $path")
+        val inline = o.string("content").orEmpty()
+        val encoded = if (inline.isNotBlank() || (o.long("size") ?: 0L) == 0L) inline else {
+            (call("GET", "${repo.apiPath}/git/blobs/$sha").json() as? JsonObject)?.string("content").orEmpty()
+        }
+        val bytes = try {
+            // GitHub يقطّع base64 سطوراً
+            java.util.Base64.getMimeDecoder().decode(encoded)
+        } catch (e: IllegalArgumentException) {
+            throw GitHubException(GitHubErrorKind.INVALID, "GitHub's content of $path is not base64", cause = e)
+        }
+        return RepoFile(bytes.toString(Charsets.UTF_8), sha)
+    }
+
+    /**
+     * يكتب [text] في الملف [path] بـ commit رسالته [message]: ملف جديد إن كان [sha] null، وإلا يحلّ محل
+     * المحتوى الذي اسمه [sha] وحده. إن تغيّر الملف في الأثناء رفض GitHub (409) ولم يُكتب شيء. يعيد اسم المحتوى الجديد.
+     */
+    fun putFile(repo: RemoteIdentity, path: String, text: String, sha: String?, message: String): String {
+        val payload = buildJsonObject {
+            put("message", message)
+            put("content", java.util.Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8)))
+            sha?.let { put("sha", it) }
+        }
+        val o = call("PUT", "${repo.apiPath}/contents/${filePath(path)}", payload).json() as? JsonObject
+        return (o?.get("content") as? JsonObject)?.string("sha")
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub named no sha for the written $path")
+    }
+
+    /** مسار ملف داخل المستودع كما يُكتب في الرابط: أجزاء غير فارغة، بلا «..». */
+    private fun filePath(path: String): String {
+        val parts = path.split('/')
+        require(parts.isNotEmpty() && parts.none { it.isEmpty() || it == "." || it == ".." }) { "Not a path inside a repository: $path" }
+        return parts.joinToString("/") { segment(it) }
     }
 
     // ───────── gist (P4.52): ملاحظات مشفّرة تُزامَن وتُشارَك بلا commits ─────────
