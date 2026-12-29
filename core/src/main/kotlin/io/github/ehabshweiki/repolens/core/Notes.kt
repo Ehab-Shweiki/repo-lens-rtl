@@ -138,6 +138,16 @@ object NoteHistory {
 
     /** كم بقي مخفياً من [all] بالخيار نفسه. */
     fun <T> hidden(all: List<T>, view: NoteHistoryView, count: Int): Int = all.size - pick(all, view, count).size
+
+    /**
+     * الـ commit كما يُذكر في الملاحظة (P4.53): رمزه القصير ثم ترتيبه على الفرع ([numbers]: من
+     * [GitRepo.commitNumbers])، كما في السجلّ: «abc1234 #12». بلا ترتيب إن لم يكن على الفرع أو كان الاستنساخ
+     * سطحياً (الخريطة فارغة).
+     */
+    fun commitTag(sha: String?, numbers: Map<String, Int>): String {
+        if (sha.isNullOrEmpty()) return ""
+        return sha.take(7) + (numbers[sha]?.let { " #$it" } ?: "")
+    }
 }
 
 /**

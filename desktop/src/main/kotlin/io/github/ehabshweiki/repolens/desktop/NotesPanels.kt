@@ -28,6 +28,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberCoroutineScope
@@ -141,13 +146,37 @@ private fun PartIndex(i: Int, count: Int) {
     )
 }
 
-/** نص مقتبس (عبارة أو عنصر) باتجاهه هو، لا باتجاه الواجهة. */
+/**
+ * نص يُقصّ بـ «…» إن لم يتسع في [maxLines] سطراً، والنقر عليه حينئذ يعرضه كاملاً، والنقر ثانيةً يطويه
+ * (P4.53). نص لم يُقصّ لا يُنقر، فلا يأخذ النقر مما تحته. [modifier] بعد النقر، فتُنقر الخلفية كلها.
+ */
 @Composable
-private fun Quote(text: String, maxLines: Int) {
+internal fun FoldText(
+    text: String,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    style: TextStyle = MaterialTheme.typography.bodySmall,
+    color: Color = Color.Unspecified,
+) {
+    var open by remember(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf(false) }
     Text(
         text,
-        maxLines = maxLines,
+        maxLines = if (open) Int.MAX_VALUE else maxLines,
         overflow = TextOverflow.Ellipsis,
+        style = style,
+        color = color,
+        onTextLayout = { r -> if (!open) cut = r.hasVisualOverflow || (r.lineCount > 0 && r.isLineEllipsized(r.lineCount - 1)) },
+        modifier = (if (cut || open) Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClickLabel = if (open) tr("طيّ النص", "Fold the text") else tr("عرض النص كاملاً", "Show all of the text")) { open = !open } else Modifier).then(modifier),
+    )
+}
+
+/** نص مقتبس (عبارة أو عنصر) باتجاهه هو، لا باتجاه الواجهة. مقصوص: النقر عليه يعرضه كله (P4.53). */
+@Composable
+private fun Quote(text: String, maxLines: Int) {
+    FoldText(
+        text,
+        maxLines = maxLines,
         style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(text)),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
@@ -262,6 +291,8 @@ fun NoteList(
     historyCount: Int = 3,
     loadStages: (suspend (Note) -> List<List<NoteStage>?>?)? = null,
     onOpenCommit: (Note, String) -> Unit = { _, _ -> },
+    /** ترتيب كل commit على الفرع (P4.53): يُذكر مع رمزه حيث تذكر الملاحظة نسخة. فارغ: الرمز وحده. */
+    numbers: Map<String, Int> = emptyMap(),
 ) {
     // سجلّ ملاحظة فُتح كله، ومراحل النص الذي كُتبت عليه لما طُلب منها (P4.51)
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -299,6 +330,7 @@ fun NoteList(
                         }
                     },
                     onOpenCommit = { c -> onOpenCommit(n, c) },
+                    numbers = numbers,
                 )
             }
         }
@@ -322,6 +354,7 @@ private fun NoteItem(
     onMore: () -> Unit,
     onLoadStages: (() -> Unit)?,
     onOpenCommit: (String) -> Unit,
+    numbers: Map<String, Int>,
 ) {
     var ask by remember(n.id) { mutableStateOf(false) }
     val moved = state != null && state != "same"
@@ -340,25 +373,24 @@ private fun NoteItem(
             }
             // ملاحظة غيره من رابط مشاركة (P4.52): اسم كاتبها، وتُقرأ فقط
             n.author?.let { who ->
-                Text(
+                FoldText(
                     tr("من $who", "By $who"),
+                    maxLines = 1,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp),
                 )
                 Spacer(Modifier.size(8.dp))
             }
-            Text(
-                tr("كُتبت أول مرة على ${n.first.commit?.take(7).orEmpty()} · ", "First written on ${n.first.commit?.take(7).orEmpty()} · ") +
-                    DATE.format(Instant.ofEpochMilli(n.first.at)),
+            // أول تسجيل: رمز نسختها وترتيبها على الفرع، والنقر عليه يعرضه كله إن قُصّ
+            val first = NoteHistory.commitTag(n.first.commit, numbers)
+            FoldText(
+                tr("كُتبت أول مرة على $first · ", "First written on $first · ") + DATE.format(Instant.ofEpochMilli(n.first.at)),
+                maxLines = 1,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
             )
         }
         val parts = n.parts
@@ -388,8 +420,8 @@ private fun NoteItem(
                 }
             }
         }
-        NoteBodies(n, view, count, onMore)
-        if (hasStages) NoteStagesBlock(n, stages, view, count, onMore, onOpenCommit)
+        NoteBodies(n, view, count, numbers, onMore)
+        if (hasStages) NoteStagesBlock(n, stages, view, count, numbers, onMore, onOpenCommit)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             if (ask) {
                 // حذف بخطوتين في اللوحة نفسها: لا نافذة تُفتح فوق العارض
@@ -414,7 +446,7 @@ private fun NoteItem(
 
 /** نص الملاحظة وما سبقه (P4.51) بخيار العرض: الأقدم أولاً، لكلٍّ نسخته وتاريخه، والحالي آخراً. */
 @Composable
-private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, onMore: () -> Unit) {
+private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, numbers: Map<String, Int>, onMore: () -> Unit) {
     val all = n.bodies
     val shown = NoteHistory.pick(all, view, count)
     val hidden = NoteHistory.hidden(all, view, count)
@@ -424,7 +456,7 @@ private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, onMore: () ->
         if (all.size > 1) {
             Text(
                 (if (last) tr("نصها الآن", "Its text now") else tr("قبل تعديل", "Before an edit")) +
-                    " · ${r.commit?.take(7).orEmpty()} · ${DATE.format(Instant.ofEpochMilli(r.at))}",
+                    " · ${NoteHistory.commitTag(r.commit, numbers)} · ${DATE.format(Instant.ofEpochMilli(r.at))}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
@@ -449,6 +481,7 @@ private fun NoteStagesBlock(
     all: List<List<NoteStage>?>?,
     view: NoteHistoryView,
     count: Int,
+    numbers: Map<String, Int>,
     onMore: () -> Unit,
     onOpenCommit: (String) -> Unit,
 ) {
@@ -487,12 +520,17 @@ private fun NoteStagesBlock(
                 st.hasPhrase -> tr("تغيّر", "Changed")
                 else -> tr("تغيّر وزالت العبارة", "Changed, the phrase is gone")
             }
-            TextButton(onClick = { onOpenCommit(st.commit) }) {
-                Text(
-                    "$label · ${st.commit.take(7)} · ${DATE.format(Instant.ofEpochSecond(st.time))} · ${st.message}",
-                    style = MaterialTheme.typography.labelSmall,
+            // الـ commit برمزه وترتيبه زرّ يفتح الملف عليه، وما بعده (التاريخ والرسالة) يُعرض كله بالنقر إن قُصّ (P4.53)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onOpenCommit(st.commit) }) {
+                    Text("$label · ${NoteHistory.commitTag(st.commit, numbers)}", style = MaterialTheme.typography.labelSmall, maxLines = 1, softWrap = false)
+                }
+                FoldText(
+                    "${DATE.format(Instant.ofEpochSecond(st.time))} · ${st.message}",
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             st.text?.let { Quote(it, maxLines = 4) }
@@ -530,6 +568,12 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
         return
     }
     val fileNotes = model.fileNotes
+    // ترتيب الـ commits على الفرع لما تذكره الملاحظات (P4.53)
+    val repoId = model.location?.repoId
+    val entry = repoId?.let { model.state.repo(it) }
+    val numbers by produceState(emptyMap<String, Int>(), repoId, entry?.branch, entry?.lastFetchedAt) {
+        value = repoId?.let { model.commitNumbers(it) }.orEmpty()
+    }
     val tapped = viewer.ui.tappedNotes
     val shown = if (all) fileNotes else fileNotes.filter { it.id in tapped }
     NoteList(
@@ -556,6 +600,7 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
         historyCount = model.state.settings.noteHistoryCount,
         loadStages = { n -> model.noteStages(n) },
         onOpenCommit = { n, c -> model.navigate(Location.File(n.repoId, n.path, c)) },
+        numbers = numbers,
     )
 }
 

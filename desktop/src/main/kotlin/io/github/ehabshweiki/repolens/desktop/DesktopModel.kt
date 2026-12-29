@@ -1247,6 +1247,16 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     }
 
     /** مراحل النص الذي كُتبت عليه كل عبارة من [note] حتى رأس فرع المستودع (P4.51)؛ null إن لم يوجد المستودع. */
+    /**
+     * ترتيب كل commit على فرع المستودع [repoId] (P4.53)، لتذكره الملاحظات مع رمزه. فارغ في استنساخ سطحي:
+     * يبدأ العدّ من حدّه فيكون مضلِّلاً.
+     */
+    suspend fun commitNumbers(repoId: String): Map<String, Int> = withContext(Dispatchers.IO) {
+        val entry = state.repo(repoId) ?: return@withContext emptyMap()
+        val git = repoForId(repoId) ?: return@withContext emptyMap()
+        if (git.isShallow) emptyMap() else runCatching { git.commitNumbers(entry.branch) }.getOrDefault(emptyMap())
+    }
+
     suspend fun noteStages(note: Note): List<List<NoteStage>?>? = withContext(Dispatchers.IO) {
         val entry = state.repo(note.repoId) ?: return@withContext null
         val git = repoForId(note.repoId) ?: return@withContext null

@@ -13,6 +13,7 @@ import io.github.ehabshweiki.repolens.core.EntryKind
 import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.NoteRevision
+import io.github.ehabshweiki.repolens.core.NoteHistory
 import io.github.ehabshweiki.repolens.core.NoteSelection
 import io.github.ehabshweiki.repolens.core.ReadMark
 import io.github.ehabshweiki.repolens.core.SearchOptions
@@ -856,6 +857,10 @@ class DesktopModelTest {
         assertEquals(commits[0], note.commit)
         assertEquals("نصها", note.body)
         assertEquals(5L, note.createdAt)
+        // نسختها برمزها وترتيبها على الفرع (P4.53): one الأول من ثلاثة
+        val numbers = runBlocking { m.commitNumbers(id) }
+        assertEquals(mapOf(commits[0] to 1, commits[1] to 2, commits[2] to 3), numbers)
+        assertEquals("${commits[0].take(7)} #1", NoteHistory.commitTag(note.first.commit, numbers))
         // في notes.json كما في أندرويد: يقرؤها التطبيق حين يُفتح ثانيةً
         assertEquals(listOf(note), DesktopModel(base).notes)
         assertEquals(listOf(note), m.fileNotes)

@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.53 A note's commits by their number; a cut text shown whole
+
+- **A note names its commits by their number too**: `abc1234 #12`, as in History, in *First written on*,
+  its earlier texts and the changes to its text. A shallow clone shows the id alone.
+- **A text cut by *…* opens whole on a tap**, and folds on a second: a note's phrase and its context, a
+  comment's quoted text, the first-written line and the writer's name; on Windows also a change's date and
+  message.
+
 ### P4.52 Notes through GitHub
 
 - **Sync notes between your devices** through one secret gist in your GitHub account: no commits and no

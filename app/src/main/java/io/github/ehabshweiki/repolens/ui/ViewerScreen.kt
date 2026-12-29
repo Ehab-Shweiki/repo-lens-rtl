@@ -330,6 +330,13 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
     val tappedNotes = fileNotes.filter { it.id in ui.tappedNotes }
     val notesShown = if (allNotesOpen) fileNotes else tappedNotes
     val notesOpen = notesShown.isNotEmpty()
+    // ترتيب الـ commits على الفرع لما تذكره الملاحظات (P4.53): حين تُفتح لوحتها، ولا في استنساخ سطحي
+    val showNumbers = env.state.settings.showCommitNumbers
+    val noteNumbers by produceState(emptyMap<String, Int>(), notesOpen, repo.id, repo.branch, repo.lastFetchedAt, showNumbers) {
+        value = if (!notesOpen || !showNumbers) emptyMap() else withContext(Dispatchers.IO) {
+            vm.repos.get(repo.id)?.let { g -> if (g.isShallow) null else runCatching { g.commitNumbers(repo.branch) }.getOrNull() }.orEmpty()
+        }
+    }
     fun closeNotes() {
         ui.tappedNotes = emptyList()
         allNotesOpen = false
@@ -839,6 +846,7 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                         historyCount = env.state.settings.noteHistoryCount,
                         loadStages = { n -> vm.noteStages(n) },
                         onOpenCommit = { c -> closeNotes(); vm.navigate(Location.File(repo.id, path, c)) },
+                        numbers = noteNumbers,
                     )
                     edited != null -> CommentComposer(
                         draft = draft,

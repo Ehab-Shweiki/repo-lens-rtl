@@ -69,6 +69,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.ehabshweiki.repolens.R
@@ -344,6 +347,34 @@ private fun dirMark(text: String): String {
 }
 
 fun shortSha(sha: String?): String = sha?.take(7).orEmpty()
+
+/**
+ * نص يُقصّ بـ «…» إن لم يتسع في [maxLines] سطراً، ولمسه حينئذ يعرضه كاملاً، ولمسه ثانيةً يطويه (P4.53).
+ * نص لم يُقصّ لا يُلمس، فلا يأخذ اللمس مما تحته. [modifier] بعد اللمس، فتلمس الخلفية والحواشي كلها.
+ */
+@Composable
+fun FoldText(
+    text: String,
+    maxLines: Int,
+    modifier: Modifier = Modifier,
+    style: TextStyle = LocalTextStyle.current,
+    color: androidx.compose.ui.graphics.Color = androidx.compose.ui.graphics.Color.Unspecified,
+    fontFamily: FontFamily? = null,
+) {
+    var open by remember(text) { mutableStateOf(false) }
+    var cut by remember(text) { mutableStateOf(false) }
+    val label = stringResource(if (open) R.string.text_fold else R.string.text_unfold)
+    Text(
+        text,
+        maxLines = if (open) Int.MAX_VALUE else maxLines,
+        overflow = TextOverflow.Ellipsis,
+        style = style,
+        color = color,
+        fontFamily = fontFamily,
+        onTextLayout = { r -> if (!open) cut = r.hasVisualOverflow || (r.lineCount > 0 && r.isLineEllipsized(r.lineCount - 1)) },
+        modifier = (if (cut || open) Modifier.clickable(onClickLabel = label) { open = !open } else Modifier).then(modifier),
+    )
+}
 
 fun entryIcon(name: String, kind: EntryKind): ImageVector = when (kind) {
     EntryKind.DIR -> Icons.Filled.Folder

@@ -39,7 +39,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.repolens.R
@@ -184,7 +183,8 @@ private fun stateLabel(state: String?): String? = when (state) {
  * ملاحظات عبارة لمسها المستخدم، أو كل ملاحظات الملف: لكل منها عباراتها وحالها، وما كُتبت عليه إن
  * تغيّر، ونصها، وأزرارها. [states]: حال كل ملاحظة كما وجدها العارض، و[partStates] حال كل عبارة منها.
  * عبارات الملاحظة الواحدة تُعرض متتالية بترتيبها (1/3) كما في شاراتها، تحت تاريخ واحد.
- * [drawn]: ما رسمه العارض منها؛ لكل منها «الانتقال إليها» ([onGoTo]).
+ * [drawn]: ما رسمه العارض منها؛ لكل منها «الانتقال إليها» ([onGoTo]). كل نسخة تُذكر برمزها وترتيبها
+ * ([numbers])، وما قُصّ من سطورها يُعرض كاملاً باللمس (P4.53).
  */
 @Composable
 fun NoteList(
@@ -203,6 +203,8 @@ fun NoteList(
     historyCount: Int = 3,
     loadStages: (suspend (Note) -> List<List<NoteStage>?>?)? = null,
     onOpenCommit: (String) -> Unit = {},
+    /** ترتيب كل commit على الفرع (P4.53): يُذكر مع رمزه حيث تذكر الملاحظة نسخة. فارغ: الرمز وحده. */
+    numbers: Map<String, Int> = emptyMap(),
 ) {
     // سجلّ ملاحظة فُتح كله، ومراحل النص الذي كُتبت عليه لما طُلب منها
     val expanded = remember { mutableStateMapOf<String, Boolean>() }
@@ -234,24 +236,23 @@ fun NoteList(
                             }
                             // ملاحظة غيره من رابط مشاركة (P4.52): اسم كاتبها، وتُقرأ فقط
                             n.author?.let { who ->
-                                Text(
+                                FoldText(
                                     stringResource(R.string.note_by, who),
+                                    maxLines = 1,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier
                                         .padding(start = if (stateLabel(state) != null) 6.dp else 0.dp)
                                         .background(MaterialTheme.colorScheme.secondaryContainer, RoundedCornerShape(6.dp))
                                         .padding(horizontal = 8.dp, vertical = 2.dp),
                                 )
                             }
-                            Text(
-                                joinParts(stringResource(R.string.note_first_on, shortSha(n.first.commit)), relativeTime(n.first.at)),
+                            // أول تسجيل: رمز نسختها وترتيبها على الفرع، ولمسه يعرضه كله إن قُصّ
+                            FoldText(
+                                joinParts(stringResource(R.string.note_first_on, NoteHistory.commitTag(n.first.commit, numbers)), relativeTime(n.first.at)),
+                                maxLines = 1,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(start = 8.dp),
                             )
                         }
@@ -286,9 +287,9 @@ fun NoteList(
                         val all = expanded[n.id] == true
                         val view = if (all) NoteHistoryView.LAST_N else history
                         val count = if (all) Int.MAX_VALUE / 2 else historyCount
-                        NoteBodies(n, view, count, onMore = { expanded[n.id] = true })
+                        NoteBodies(n, view, count, numbers, onMore = { expanded[n.id] = true })
                         val st = stages[n.id]
-                        if (st != null) NoteStagesBlock(n, st, view, count, onMore = { expanded[n.id] = true }, onOpenCommit = onOpenCommit)
+                        if (st != null) NoteStagesBlock(n, st, view, count, numbers, onMore = { expanded[n.id] = true }, onOpenCommit = onOpenCommit)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                             if (loadStages != null && n.id !in stages) {
                                 TextButton(enabled = loading[n.id] != true, onClick = {
@@ -318,7 +319,7 @@ fun NoteList(
  * [onMore] يفتح السجلّ كله لهذه الملاحظة إن بقي منه مخفي.
  */
 @Composable
-private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, onMore: () -> Unit) {
+private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, numbers: Map<String, Int>, onMore: () -> Unit) {
     val all = n.bodies
     val shown = NoteHistory.pick(all, view, count)
     val hidden = NoteHistory.hidden(all, view, count)
@@ -329,7 +330,7 @@ private fun NoteBodies(n: Note, view: NoteHistoryView, count: Int, onMore: () ->
         val last = i == shown.lastIndex
         if (all.size > 1) {
             Text(
-                joinParts(stringResource(if (last) R.string.note_edit_current else R.string.note_edit_before), shortSha(r.commit), relativeTime(r.at)),
+                joinParts(stringResource(if (last) R.string.note_edit_current else R.string.note_edit_before), NoteHistory.commitTag(r.commit, numbers), relativeTime(r.at)),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 6.dp),
@@ -354,6 +355,7 @@ private fun NoteStagesBlock(
     all: List<List<NoteStage>?>?,
     view: NoteHistoryView,
     count: Int,
+    numbers: Map<String, Int>,
     onMore: () -> Unit,
     onOpenCommit: (String) -> Unit,
 ) {
@@ -386,12 +388,11 @@ private fun NoteStagesBlock(
                 Text(
                     joinParts(
                         stringResource(if (first) R.string.note_stage_written else if (st.text == null) R.string.note_stage_removed else if (st.hasPhrase) R.string.note_stage_changed else R.string.note_stage_phrase_gone),
-                        shortSha(st.commit),
+                        NoteHistory.commitTag(st.commit, numbers),
                         relativeTime(st.time * 1000),
                     ),
+                    // يلتفّ ولا يُقصّ: لمسه يفتح الـ commit، فلا يُطوى ولا يُنشر (P4.53)
                     style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
             }
             st.text?.let { Quote(it, maxLines = 4, mono = true) }

@@ -354,10 +354,10 @@ private fun Elements(
 
 @Composable
 internal fun Quote(text: String, maxLines: Int, mono: Boolean = false) {
-    Text(
+    // مقصوص: لمسه يعرضه كله (P4.53)
+    FoldText(
         text,
         maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
         style = MaterialTheme.typography.bodySmall,
         fontFamily = if (mono) FontFamily.Monospace else null,
         color = MaterialTheme.colorScheme.onSurfaceVariant,

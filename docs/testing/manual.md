@@ -1335,3 +1335,14 @@ Android and Windows, with a GitHub account that may write gists ([report](report
 | MT-637 | *Share a repository's notes* -> *Share…* next to a repository; send the link to another account or device without an account; there *Others' notes* -> paste -> *Add* | *Added N notes by <name>*; in that repository's files the notes show with the writer's name and cannot be edited or deleted | not run |
 | MT-638 | Change a shared note and sync; *Refresh* on the reader; then the switch beside the link, *Remove*; then *Stop sharing* and *Refresh* on another reader | The change arrives; the switch hides and shows the notes, *Remove* removes them; after stopping: *The link no longer works* | not run |
 | MT-639 | The owner adds *Account permissions -> Gists: Read and write* to the GitHub App; a user signed in with GitHub accepts it, then turns on sync | Before: *The account may not write gists*; after: sync works | not run |
+
+## A note's commits by their number; a cut text shown whole (P4.53)
+
+Android and Windows, a repository cloned with its whole history ([report](reports/2026-12-29-p4.53.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-640 | Write a note on a file, then open the notes; edit the note after a new commit changed the file | *First written on abc1234 #n*, with the same number History gives that commit; the earlier text and the changes to the text carry their numbers too | not run |
+| MT-641 | Android: History ⋮ -> turn the commit numbers off, then open the notes; then a repository added as a shallow clone | The ids alone, without `#n`, in both | not run |
+| MT-642 | A note on a long sentence, and a comment on a long paragraph; tap the quoted text that ends with *…*; tap it again; tap a short quote that is not cut | The whole text, then folded back; the short one does nothing. The same for a long writer's name and the first-written line on a narrow phone | not run |
+| MT-643 | Windows: the notes pane, *Changes to the text it is on*; click a change's commit, then a date and message cut by *…* | The commit opens the file on it; the date and message open whole and fold on a second click; the pointer is a hand only over a text that opens | not run |

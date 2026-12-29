@@ -135,10 +135,24 @@ class NoteHistoryTest {
                     assertEquals("فقرة فيها كلمة مهمة جداً.", stages[1].text)
                     // ما قبل نسختها لا يدخل
                     assertFalse(stages.any { it.commit == c0 || it.commit == c2 })
+                    // كل مرحلة برمزها وترتيبها على الفرع (P4.53): c1 الثاني، وc3 الرابع
+                    val numbers = repo.commitNumbers("main")
+                    assertEquals(listOf("${c1.take(7)} #2", "${c3.take(7)} #4"), stages.map { NoteHistory.commitTag(it.commit, numbers) })
                 }
             }
         } finally {
             tmp.deleteRecursively()
         }
+    }
+
+    @Test
+    fun aCommitIsNamedByItsShortIdAndItsNumberOnTheBranchWhenKnown() {
+        val sha = "0123456789abcdef0123456789abcdef01234567"
+        assertEquals("0123456 #12", NoteHistory.commitTag(sha, mapOf(sha to 12)))
+        // ليس على الفرع، أو استنساخ سطحي: الرمز وحده
+        assertEquals("0123456", NoteHistory.commitTag(sha, mapOf("f".repeat(40) to 3)))
+        assertEquals("0123456", NoteHistory.commitTag(sha, emptyMap()))
+        // ملاحظة سبقت السجلّ بلا نسخة
+        assertEquals("", NoteHistory.commitTag(null, mapOf(sha to 1)))
     }
 }

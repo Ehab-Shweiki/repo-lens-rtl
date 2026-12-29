@@ -613,4 +613,7 @@
     <string name="notes_no_gists">الحساب لا يملك صلاحية كتابة gist. انظر «السماح بـ gist» في الإعدادات ← الملاحظات.</string>
     <string name="notes_offline">لا اتصال: تُزامَن الملاحظات لاحقاً.</string>
     <string name="notes_failed">فشلت مزامنة الملاحظات: %1$s</string>
+    <!-- P4.53: a text cut by … opens on a tap -->
+    <string name="text_unfold">عرض النص كاملاً</string>
+    <string name="text_fold">طيّ النص</string>
 </resources>
