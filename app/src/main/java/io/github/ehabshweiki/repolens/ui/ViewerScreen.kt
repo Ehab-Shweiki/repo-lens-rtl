@@ -548,24 +548,35 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     if (ui.dir == "ltr") Icons.Filled.FormatTextdirectionLToR else Icons.Filled.FormatTextdirectionRToL,
                 ) { menuPage = MenuPage.DIRECTION }
             }
+            // في هاتف ضيّق ينتقل ما لا يتسع إلى ⋮ فلا يدخل الشريط في زرّ الرجوع (P4.54): في المقارنة السجلّ ثم
+            // ترتيب التغيير (يُحسب له مكان قبل أن يظهر، فلا يقفز السجلّ بعد أول ضغطة)، وفي الملف المقارنة ثم البحث
+            val slots = LocalBarSlots.current
+            val hasHistory = isLocal || !localNew
+            val diffNeeds = 4 + (if (hasHistory) 1 else 0) // ↑ والترتيب و↓ و⋮
+            val historyInMenu = loc is Location.Diff && hasHistory && diffNeeds > slots
+            val counterFits = diffNeeds - (if (historyInMenu) 1 else 0) <= slots
+            val fileNeeds = (if (findable) 1 else 0) + 1 + (if (hasHistory) 1 else 0) + 1
+            val compareInMenu = loc !is Location.Diff && fileNeeds > slots
+            val findInMenu = loc !is Location.Diff && findable && fileNeeds - 1 > slots
+            // الملف المحلي لا نسخ له: المقارنة تبدأ مباشرة باختيار ملف آخر
+            fun startCompare() {
+                if (isLocal) CompareSide.of(loc)?.let { vm.startComparePick(it, browse = true) } else picker = true
+            }
             if (loc is Location.Diff) {
                 IconButton(onClick = { webView.gotoChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) }
                 // ترتيب التغيير الحالي من عدد المواضع، بعد أول ضغطة
-                if (ui.changeIndex >= 0 && ui.changeTotal > 0) {
+                if (counterFits && ui.changeIndex >= 0 && ui.changeTotal > 0) {
                     Text("${ui.changeIndex + 1}/${ui.changeTotal}", style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false)
                 }
                 IconButton(onClick = { webView.gotoChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) }
             } else {
-                if (findable) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }
-                // الملف المحلي لا نسخ له: المقارنة تبدأ مباشرة باختيار ملف آخر
-                IconButton(onClick = {
-                    if (isLocal) CompareSide.of(loc)?.let { vm.startComparePick(it, browse = true) } else picker = true
-                }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
+                if (findable && !findInMenu) IconButton(onClick = { findOpen = true; findFocus = true }) { Icon(Icons.Filled.Search, stringResource(R.string.find_in_file)) }
+                if (!compareInMenu) IconButton(onClick = { startCompare() }) { Icon(Icons.AutoMirrored.Filled.CompareArrows, stringResource(R.string.compare_with)) }
             }
             // سجلّ الملف في مكان زرّ الاتجاه (P4.40)، فيبقى ظاهراً في الملف وفي المقارنة؛ والاتجاه في ⋮
-            if (!isLocal && !localNew) {
+            if (!historyInMenu && !isLocal && !localNew) {
                 IconButton(onClick = { vm.navigate(Location.History(repo.id, path, rev)) }) { Icon(Icons.Filled.History, stringResource(R.string.file_history)) }
-            } else if (isLocal) {
+            } else if (!historyInMenu && isLocal) {
                 // سجلّ الملف المحلي نسخه (P4.50)
                 IconButton(onClick = { versionsOpen = true }) { Icon(Icons.Filled.History, stringResource(R.string.local_versions)) }
             }
@@ -635,6 +646,9 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                                 ) { close(); vm.replace(loc.copy(asSource = !loc.asSource)) }
                             }
                             if (directable) DirectionItem()
+                            // ما لم يتسع له الشريط (P4.54)
+                            if (findInMenu) FileMenuItem(stringResource(R.string.find_in_file), Icons.Filled.Search) { close(); findOpen = true; findFocus = true }
+                            if (compareInMenu) FileMenuItem(stringResource(R.string.compare_with), Icons.AutoMirrored.Filled.CompareArrows) { close(); startCompare() }
                             FileMenuItem(stringResource(if (panelOn) R.string.hide_files_tree else R.string.show_files_tree), Icons.Outlined.AccountTree) { close(); togglePanel() }
                         }
                         is Location.Diff -> {
@@ -653,7 +667,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                             if (!localNew) FileMenuItem(stringResource(R.string.compare_with), Icons.AutoMirrored.Filled.CompareArrows) { close(); picker = true }
                             if (loc.files) FileMenuItem(stringResource(R.string.swap_sides), Icons.Filled.SwapHoriz) { close(); vm.swapCompare(loc) }
                             HorizontalDivider()
-                            // ── الملف وسجلّه
+                            // ── الملف وسجلّه؛ والسجلّ هنا إن لم يتسع له الشريط (P4.54)
+                            if (historyInMenu) {
+                                if (isLocal) FileMenuItem(stringResource(R.string.local_versions), Icons.Filled.History) { close(); versionsOpen = true }
+                                else FileMenuItem(stringResource(R.string.file_history), Icons.Filled.History) { close(); vm.navigate(Location.History(repo.id, path, rev)) }
+                            }
                             if (loc.files) {
                                 // كل ملف من الجهتين يُفتح وحده بنسخته
                                 for ((p, r) in listOf(path to loc.rev, (loc.basePath ?: path) to loc.baseRev)) {

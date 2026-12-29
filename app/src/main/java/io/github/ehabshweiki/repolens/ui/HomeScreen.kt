@@ -43,6 +43,7 @@ import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.AccountCircle
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOff
@@ -52,8 +53,6 @@ import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.SdStorage
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.DropdownMenu
@@ -153,37 +152,35 @@ fun HomeScreen(env: ScreenEnv, folderId: String? = null) {
         onShowTabs = env.showTabs,
         busy = ops.values.any { it.kind == OpKind.FETCH },
         actions = {
-            // الفرز بلا معنى لعنصر واحد
-            if (list.folders.size + list.repos.size > 1) {
+            // الفرز بلا معنى لعنصر واحد، ويبقى في الشريط دائماً
+            val sortable = list.folders.size + list.repos.size > 1
+            if (sortable) {
                 RepoSortButton(settings.repoSort, settings.repoSortAscending, vm::chooseRepoSort, settings.groupByAccount, vm::toggleGroupByAccount)
             }
-            if (folder == null) {
-                // ملفات فُتحت من خارج التطبيق (P4.51): تظهر ما دام منها شيء
-                if (opened.isNotEmpty()) {
-                    IconButton(onClick = { openedList = true }) { Icon(Icons.Outlined.FileOpen, stringResource(R.string.opened_files)) }
+            // الأهم أولاً، وما لا يتسع في هاتف ضيّق ينتقل إلى ⋮ فلا يدخل الشريط في زرّ الرجوع (P4.54)
+            val items = buildList {
+                if (folder == null) {
+                    if (env.state.repos.isNotEmpty()) add(BarAction(Icons.Filled.Refresh, stringResource(R.string.update_all)) { vm.fetchAll() })
+                } else if (list.repos.isNotEmpty()) {
+                    add(BarAction(Icons.Filled.Refresh, stringResource(R.string.update_folder)) { vm.fetchFolder(folder.id) })
                 }
-                IconButton(onClick = { newFolder = true }) { Icon(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder)) }
-                if (env.state.repos.isNotEmpty()) {
-                    IconButton(onClick = { vm.fetchAll() }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_all)) }
+                // يظهر ما دام هناك ما يُعرض: تعليقات المستخدم، أو نقاشات قُرئت من GitHub؛ والعدد لما لم يُرسل بعد
+                if (comments.isNotEmpty() || remote.values.any { it.isNotEmpty() }) {
+                    add(BarAction(Icons.AutoMirrored.Outlined.Comment, stringResource(R.string.comments), badge = comments.count { !it.isSent }) { vm.navigate(Location.Comments) })
                 }
-            } else if (list.repos.isNotEmpty()) {
-                IconButton(onClick = { vm.fetchFolder(folder.id) }) { Icon(Icons.Filled.Refresh, stringResource(R.string.update_folder)) }
-            }
-            // يظهر الزر ما دام هناك ما يُعرض: تعليقات المستخدم، أو نقاشات قُرئت من GitHub
-            if (comments.isNotEmpty() || remote.values.any { it.isNotEmpty() }) {
-                IconButton(onClick = { vm.navigate(Location.Comments) }) {
-                    // الشارة تعدّ ما لم يُرسل بعد
-                    val unsent = comments.count { !it.isSent }
-                    BadgedBox(badge = { if (unsent > 0) Badge { Text(unsent.toString()) } }) {
-                        Icon(Icons.AutoMirrored.Outlined.Comment, stringResource(R.string.comments))
-                    }
+                if (folder == null) {
+                    // ملفات فُتحت من خارج التطبيق (P4.51): يظهر ما دام منها شيء
+                    if (opened.isNotEmpty()) add(BarAction(Icons.Outlined.FileOpen, stringResource(R.string.opened_files)) { openedList = true })
+                    add(BarAction(Icons.Outlined.CreateNewFolder, stringResource(R.string.new_folder)) { newFolder = true })
+                    add(BarAction(Icons.Filled.Settings, stringResource(R.string.settings), divider = true) { vm.openSettings() })
+                } else {
+                    // قائمة المجلد المفتوح: تغيير الاسم، والإزالة، والإعدادات
+                    add(BarAction(Icons.Outlined.Edit, stringResource(R.string.rename_folder), inMenu = true, divider = true) { renameFor = folder })
+                    add(BarAction(Icons.Outlined.FolderOff, stringResource(R.string.remove_folder), inMenu = true) { removeFor = folder })
+                    add(BarAction(Icons.Outlined.Settings, stringResource(R.string.settings), inMenu = true, divider = true) { vm.openSettings() })
                 }
             }
-            if (folder != null) {
-                FolderMenu(onRename = { renameFor = folder }, onRemove = { removeFor = folder })
-            } else {
-                IconButton(onClick = { vm.openSettings() }) { Icon(Icons.Filled.Settings, stringResource(R.string.settings)) }
-            }
+            BarActions(items, reserved = if (sortable) 1 else 0)
         },
         floatingActionButton = {
             ExtendedFloatingActionButton(
@@ -495,20 +492,6 @@ private fun FolderCard(summary: FolderSummary, onOpen: () -> Unit, onOpenNewTab:
                     DropdownMenuItem(text = { Text(stringResource(R.string.remove_folder)) }, leadingIcon = { Icon(Icons.Outlined.FolderOff, null) }, onClick = { menu = false; onRemove() })
                 }
             }
-        }
-    }
-}
-
-/** قائمة المجلد المفتوح في شريطه العلوي: تغيير الاسم، وإزالة المجلد. */
-@Composable
-private fun FolderMenu(onRename: () -> Unit, onRemove: () -> Unit) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(text = { Text(stringResource(R.string.rename_folder)) }, leadingIcon = { Icon(Icons.Outlined.Edit, null) }, onClick = { menu = false; onRename() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.remove_folder)) }, leadingIcon = { Icon(Icons.Outlined.FolderOff, null) }, onClick = { menu = false; onRemove() })
-            SettingsMenuItem { menu = false }
         }
     }
 }

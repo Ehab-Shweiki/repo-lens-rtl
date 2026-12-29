@@ -24,7 +24,6 @@ import androidx.compose.material.icons.outlined.Save
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -118,25 +117,29 @@ fun OpenedScreen(env: ScreenEnv, loc: Location) {
         onShowTabs = env.showTabs,
         busy = ui.loading,
         actions = {
-            if (loc is Location.Diff) {
-                IconButton(onClick = { webView.gotoChange(-1) }) { Icon(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) }
-                IconButton(onClick = { webView.gotoChange(1) }) { Icon(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) }
-                IconButton(onClick = { FileCompare.swap(loc, "")?.let(vm::replace) }) { Icon(Icons.Filled.SwapHoriz, stringResource(R.string.swap_sides)) }
-            } else if (file != null) {
-                if (FileKinds.isMarkdown(path)) {
-                    IconButton(onClick = { vm.replace(file.copy(asSource = !file.asSource)) }) {
-                        Icon(
-                            if (file.asSource) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.Code,
-                            stringResource(if (file.asSource) R.string.view_rendered else R.string.view_source),
+            // ما لا يتسع في هاتف ضيّق ينتقل إلى ⋮ (P4.54)
+            val items = buildList {
+                if (loc is Location.Diff) {
+                    add(BarAction(Icons.Filled.KeyboardArrowUp, stringResource(R.string.prev_change)) { webView.gotoChange(-1) })
+                    add(BarAction(Icons.Filled.KeyboardArrowDown, stringResource(R.string.next_change)) { webView.gotoChange(1) })
+                    add(BarAction(Icons.Filled.SwapHoriz, stringResource(R.string.swap_sides)) { FileCompare.swap(loc, "")?.let(vm::replace) })
+                } else if (file != null) {
+                    if (FileKinds.isMarkdown(path)) {
+                        add(
+                            BarAction(
+                                if (file.asSource) Icons.AutoMirrored.Outlined.Article else Icons.Outlined.Code,
+                                stringResource(if (file.asSource) R.string.view_rendered else R.string.view_source),
+                            ) { vm.replace(file.copy(asSource = !file.asSource)) },
                         )
                     }
+                    add(BarAction(Icons.Filled.History, stringResource(R.string.local_versions)) { versionsOpen = true })
                 }
-                IconButton(onClick = { versionsOpen = true }) { Icon(Icons.Filled.History, stringResource(R.string.local_versions)) }
+                add(BarAction(Icons.Outlined.Save, stringResource(R.string.opened_save)) { saveOpen = true })
+                if (file != null && shownVersion == null) {
+                    add(BarAction(Icons.Outlined.Delete, stringResource(R.string.opened_delete), divider = true) { deleteOpen = true })
+                }
             }
-            IconButton(onClick = { saveOpen = true }) { Icon(Icons.Outlined.Save, stringResource(R.string.opened_save)) }
-            if (file != null && shownVersion == null) {
-                IconButton(onClick = { deleteOpen = true }) { Icon(Icons.Outlined.Delete, stringResource(R.string.opened_delete)) }
-            }
+            BarActions(items)
         },
     ) {
         if (loc is Location.Diff) DiffInfoBar(ui.stats, ui.loading)

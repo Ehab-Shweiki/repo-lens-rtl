@@ -350,13 +350,19 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             branch = repo.branch,
         ),
         actions = {
-            IconButton(onClick = { searching = true }) { Icon(Icons.Filled.Search, stringResource(R.string.search_names)) }
-            IconButton(onClick = { vm.fetch(repo.id) }, enabled = op == null) { Icon(Icons.Filled.Refresh, stringResource(R.string.update)) }
-            IconButton(onClick = {
+            val search = BarAction(Icons.Filled.Search, stringResource(R.string.search_names)) { searching = true }
+            val refresh = BarAction(Icons.Filled.Refresh, stringResource(R.string.update), enabled = op == null) { vm.fetch(repo.id) }
+            val history = BarAction(Icons.Filled.History, stringResource(R.string.history)) {
                 vm.navigate(if (loc.path.isEmpty()) Location.Log(repo.id, loc.rev) else Location.History(repo.id, loc.path, loc.rev))
-            }) { Icon(Icons.Filled.History, stringResource(R.string.history)) }
+            }
+            // في هاتف ضيّق ينتقل ما لا يتسع إلى ⋮ المستودع (P4.54)، والتصفية و⋮ ثابتان: يبقى البحث ثم السجلّ ثم
+            // التحديث، كلٌّ في مكانه
+            val all = listOf(search, refresh, history)
+            val kept = listOf(search, history, refresh).take((LocalBarSlots.current - 2).coerceAtLeast(0))
+            all.filter { it in kept }.forEach { BarButton(it) }
             FilesOptions(env, withCounts = loc.mark)
             RepoMenu(
+                extra = all.filter { it !in kept },
                 treeShown = treeOn,
                 onTree = ::toggleTree,
                 onBranch = if (loc.rev == null) ({ branchDialog = true }) else null,
@@ -838,6 +844,8 @@ private class GitHubEntry(val onIssues: () -> Unit, val onPulls: () -> Unit)
  */
 @Composable
 private fun RepoMenu(
+    /** أزرار الشريط التي لم يتسع لها (P4.54)، في أول القائمة. */
+    extra: List<BarAction> = emptyList(),
     treeShown: Boolean,
     onTree: () -> Unit,
     onBranch: (() -> Unit)?,
@@ -854,6 +862,8 @@ private fun RepoMenu(
     Box {
         IconButton(onClick = { open = true }) { Icon(Icons.Filled.MoreVert, stringResource(R.string.more)) }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (a in extra) MenuIconItem(a.label, a.icon, a.badge, a.enabled) { open = false; a.onClick() }
+            if (extra.isNotEmpty()) HorizontalDivider()
             if (github != null) {
                 DropdownMenuItem(
                     text = { Text(stringResource(R.string.gh_issues)) },

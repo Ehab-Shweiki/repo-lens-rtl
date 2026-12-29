@@ -1346,3 +1346,14 @@ Android and Windows, a repository cloned with its whole history ([report](report
 | MT-641 | Android: History ⋮ -> turn the commit numbers off, then open the notes; then a repository added as a shallow clone | The ids alone, without `#n`, in both | not run |
 | MT-642 | A note on a long sentence, and a comment on a long paragraph; tap the quoted text that ends with *…*; tap it again; tap a short quote that is not cut | The whole text, then folded back; the short one does nothing. The same for a long writer's name and the first-written line on a narrow phone | not run |
 | MT-643 | Windows: the notes pane, *Changes to the text it is on*; click a change's commit, then a date and message cut by *…* | The commit opens the file on it; the date and message open whole and fold on a second click; the pointer is a hand only over a text that opens | not run |
+
+## The phone's top bar never runs into Back (P4.54)
+
+Android, a phone about 360dp wide (most phones held upright), with a few repositories, a folder and an unsent comment ([report](reports/2026-12-29-p4.54.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-644 | Open a repository, go back to the home screen (Back shows), then Back and Forward again so Forward shows too | Back, Forward, the title's start, the sort button, refresh and ⋮ and the tabs, none over another; in ⋮: comments with the unsent count, opened files, new folder, settings; a count on ⋮ itself | not run |
+| MT-645 | Open a folder of the home screen; then turn the phone to landscape | In ⋮: rename, remove, settings (and what did not fit); in landscape every button on the bar as before | not run |
+| MT-646 | A repository's folder with Back and Forward; the viewer of a Markdown file; a comparison of two versions | The folder: search, filter and ⋮ with refresh and history at its top. The viewer: find, history and ⋮ with compare. A comparison: ↑, ↓ (and the change's number when it fits) and ⋮ with History | not run |
+| MT-647 | The same in Arabic, and an opened file (from outside the app) and its versions compared | The same buttons from the other side, none over Back; the opened file's save and delete in ⋮ when they do not fit | not run |

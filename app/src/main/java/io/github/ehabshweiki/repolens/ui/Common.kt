@@ -29,6 +29,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import io.github.ehabshweiki.repolens.core.BarFit
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -128,6 +136,76 @@ fun TabsButton(count: Int, onClick: () -> Unit) {
     }
 }
 
+/**
+ * كم زرّاً يتسع له شريط الشاشة لأزرارها هي (P4.54)، بعد الرجوع والتقدّم والتبويبات وأقلّ ما يُترك
+ * للعنوان. يضعه [ScreenScaffold]؛ وتقرؤه [BarActions] والشاشات التي تنقل أزرارها إلى ⋮ بنفسها.
+ */
+val LocalBarSlots = compositionLocalOf { Int.MAX_VALUE }
+
+/** زرّ في الشريط العلوي، يُنقل إلى ⋮ باسمه ورمزه حين لا يتسع له الشريط (P4.54). */
+class BarAction(
+    val icon: ImageVector,
+    val label: String,
+    /** عدد على الزرّ (كالتعليقات التي لم تُرسل)، ويُجمع على ⋮ إن نُقل إليها. */
+    val badge: Int = 0,
+    /** مكانه ⋮ دائماً (كتغيير اسم المجلد). */
+    val inMenu: Boolean = false,
+    /** خط فاصل فوقه في ⋮. */
+    val divider: Boolean = false,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit,
+)
+
+/**
+ * أزرار الشاشة في شريطها، الأهم أولاً: ما يتسع منها في [LocalBarSlots] يظهر، والباقي في ⋮ بأسمائه ورموزه،
+ * فلا يدخل الشريط في زرّ الرجوع في هاتف ضيّق (P4.54). [reserved]: أزرار للشاشة قبلها لا تنتقل (كالفرز).
+ */
+@Composable
+fun BarActions(items: List<BarAction>, reserved: Int = 0) {
+    val free = (LocalBarSlots.current - reserved).coerceAtLeast(0)
+    val onBar = items.filter { !it.inMenu }
+    val n = BarFit.shown(onBar.size, free, menu = items.any { it.inMenu })
+    val menu = onBar.drop(n) + items.filter { it.inMenu }
+    for (a in onBar.take(n)) BarButton(a)
+    if (menu.isEmpty()) return
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }) { BadgedIcon(Icons.Filled.MoreVert, stringResource(R.string.more), menu.sumOf { it.badge }) }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            menu.forEachIndexed { i, a ->
+                if (a.divider && i > 0) HorizontalDivider()
+                MenuIconItem(a.label, a.icon, a.badge, a.enabled) { open = false; a.onClick() }
+            }
+        }
+    }
+}
+
+/** الزرّ في الشريط، بعدده إن كان. */
+@Composable
+fun BarButton(a: BarAction) {
+    IconButton(onClick = a.onClick, enabled = a.enabled) { BadgedIcon(a.icon, a.label, a.badge) }
+}
+
+@Composable
+private fun BadgedIcon(icon: ImageVector, label: String, badge: Int) {
+    if (badge > 0) BadgedBox(badge = { Badge { Text(badge.toString()) } }) { Icon(icon, label) } else Icon(icon, label)
+}
+
+/** عنصر قائمة برمزه في أوله كبقية قوائم الشاشات، وعدده بعد اسمه إن كان. */
+@Composable
+fun MenuIconItem(text: String, icon: ImageVector, badge: Int = 0, enabled: Boolean = true, onClick: () -> Unit) {
+    val label: @Composable () -> Unit = {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(text)
+            if (badge > 0) {
+                Spacer(Modifier.width(8.dp))
+                Badge { Text(badge.toString()) }
+            }
+        }
+    }
+    DropdownMenuItem(text = label, leadingIcon = { Icon(icon, null) }, enabled = enabled, onClick = onClick)
+}
+
 /** هيكل كل شاشة: شريط علوي فيه الرجوع وعدد التبويبات وأدوات الشاشة. */
 @Composable
 fun ScreenScaffold(
@@ -149,6 +227,10 @@ fun ScreenScaffold(
 ) {
     var showDetails by remember { mutableStateOf(false) }
     if (showDetails) TitleDetails(title, subtitle, details) { showDetails = false }
+    val forward = LocalForward.current
+    val backShown = canGoBack || forward.enabled
+    // أماكن أزرار الشاشة بعد الرجوع والتقدّم والتبويبات (P4.54): ما لا يتسع منها ينتقل إلى ⋮
+    val slots = BarFit.slots(LocalConfiguration.current.screenWidthDp, fixedButtons = (if (backShown) 1 else 0) + (if (forward.enabled) 1 else 0) + 1)
     Scaffold(
         topBar = {
             Column {
@@ -163,9 +245,8 @@ fun ScreenScaffold(
                     },
                     navigationIcon = {
                         // التقدّم يظهر بعد الرجوع وحده، كما في المتصفح؛ والرجوع معه ولو لم يبقَ خلفه شيء
-                        val forward = LocalForward.current
                         Row {
-                            if (canGoBack || forward.enabled) {
+                            if (backShown) {
                                 IconButton(onClick = onBack, enabled = canGoBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.back)) }
                             }
                             if (forward.enabled) {
@@ -174,7 +255,7 @@ fun ScreenScaffold(
                         }
                     },
                     actions = {
-                        actions()
+                        CompositionLocalProvider(LocalBarSlots provides slots) { actions() }
                         TabsButton(tabCount, onShowTabs)
                     },
                 )

@@ -6,6 +6,13 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.54 The phone's top bar never runs into Back
+
+- **On a narrow phone the top bar's buttons no longer run over Back** (reported on the home screen, over the
+  sort button). The bar keeps what fits, most used first, and the rest moves into ⋮ with names and icons; the
+  count of unsent comments moves with it. The home screen, a repository's folders, the viewer, a comparison
+  and an opened file; a wide screen shows every button as before.
+
 ### P4.53 A note's commits by their number; a cut text shown whole
 
 - **A note names its commits by their number too**: `abc1234 #12`, as in History, in *First written on*,
