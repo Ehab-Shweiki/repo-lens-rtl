@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-30 | P4.55 | 136 pass | 292 pass (8 new); desktop 78 pass (1 new) | not run (the emulator was not used) | MT-648 - MT-652 **not run** | [P4.55](2026-12-30-p4.55.md) |
+| this commit | 2026-12-30 | release 0.3.5 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.5 --skip-tag` passes; CI green on every commit from `f214168` to `5cf2771`, the Windows `desktop` job too | - |
+| `5cf2771` | 2026-12-30 | P4.55 | 136 pass | 292 pass (8 new); desktop 78 pass (1 new) | not run (the emulator was not used) | MT-648 - MT-652 **not run** | [P4.55](2026-12-30-p4.55.md) |
 | `770b982` | 2026-12-29 | P4.54 | 136 pass | 284 pass (3 new); desktop 77 pass | not run (the emulator was not used) | MT-644 - MT-647 **not run** | [P4.54](2026-12-29-p4.54.md) |
 | `d57f679` | 2026-12-29 | P4.53 | 136 pass | 281 pass (1 new); desktop 77 pass | not run (the emulator was not used) | MT-640 - MT-643 **not run** | [P4.53](2026-12-29-p4.53.md) |
 | `8d2e44a` | 2026-12-18 | P4.52 | 136 pass | 280 pass (8 new); desktop 77 pass (1 new) | not run (the emulator was not used) | MT-634 - MT-639 **not run** | [P4.52](2026-12-18-p4.52.md) |

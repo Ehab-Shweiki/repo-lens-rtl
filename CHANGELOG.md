@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-30
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.5.md](docs/releases/0.3.5.md). It carries P4.49 - P4.55,
+built after 0.3.4 (the history of a note, versions of local files, a file opened from outside the
+app, notes through GitHub, a note's commits by their number and a cut text shown whole, the phone's
+top bar clear of Back, and local files sent to the repository on GitHub as a pull request or a
+commit). The GitHub App needs two more permissions for the new GitHub features: *Gists: Read and
+write* and *Contents: Read and write* ([github-app.md](docs/github-app.md)).
+
 ### P4.55 Add files to the repository on GitHub
 
 - **Local files go to the repository on GitHub, as a pull request or a commit**, in one commit for all the files
