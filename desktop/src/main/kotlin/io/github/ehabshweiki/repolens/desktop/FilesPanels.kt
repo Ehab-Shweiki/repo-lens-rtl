@@ -161,6 +161,8 @@ fun LocalEntryRow(model: DesktopModel, e: LocalEntry) {
     val shown = (model.location as? Location.File)?.let { it.local && it.path == e.path } == true
     ContextMenuArea(items = {
         fileMenu(model, e.path, e.isDir, local = true) { model.openLocal(e) } +
+            // إلى المستودع على GitHub: طلب سحب أو commit (P4.55)
+            (if (e.isDir || !model.canUpload(model.selectedId.orEmpty())) emptyList() else listOf(ContextMenuItem(tr("إرسال إلى GitHub…", "Send to GitHub…")) { model.askUpload(model.selectedId.orEmpty(), listOf(e.path)) })) +
             (if (e.isDir) emptyList() else listOf(ContextMenuItem(tr("حذف الملف المحلي…", "Delete local file…")) { ask = true }))
     }) {
     Row(

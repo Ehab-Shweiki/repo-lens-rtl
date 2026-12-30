@@ -68,8 +68,9 @@ import java.util.Date
 /** صفحة إنشاء رمز GitHub دقيق الصلاحيات، معبّأة بما يحتاجه التطبيق (docs/github-token.md). */
 private const val NEW_TOKEN_URL =
     "https://github.com/settings/personal-access-tokens/new?name=RepoLens+RTL" +
-        "&description=Read+private+repositories%2C+comment+and+sync+notes+from+RepoLens+RTL" +
-        "&contents=read&pull_requests=write&issues=write&gists=write"
+        "&description=Read+private+repositories%2C+add+files%2C+comment+and+sync+notes+from+RepoLens+RTL" +
+        // Contents للكتابة: إضافة الملفات إلى المستودع بطلب سحب أو commit (P4.55)
+        "&contents=write&pull_requests=write&issues=write&gists=write"
 
 /** المواقع التي يُضاف عليها حساب، بترتيب اختيارها. */
 enum class SiteChoice { GITHUB, GITLAB, BITBUCKET, CODEBERG, SELF_GITLAB, SELF_GITEA }

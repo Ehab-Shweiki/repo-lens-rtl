@@ -616,4 +616,39 @@
     <!-- P4.53: a text cut by … opens on a tap -->
     <string name="text_unfold">عرض النص كاملاً</string>
     <string name="text_fold">طيّ النص</string>
+    <!-- P4.55: add files to the repository on GitHub (pull request or commit) -->
+    <string name="send_to_github">إرسال إلى GitHub…</string>
+    <string name="send_local_to_github">إرسال الملفات المحلية إلى GitHub…</string>
+    <string name="upload_needs_account">إرسال الملفات إلى المستودع يحتاج حسابه على GitHub.</string>
+    <string name="upload_title">إضافة إلى %1$s</string>
+    <string name="upload_files">الملفات: %1$d من %2$d</string>
+    <string name="upload_dest">إلى أين</string>
+    <string name="upload_dest_local">على هذا الجهاز وحده</string>
+    <string name="upload_dest_local_note">ملف محلي بجانب النسخة، خارج git، كما كان.</string>
+    <string name="upload_dest_pull">طلب سحب (Pull Request)</string>
+    <string name="upload_dest_pull_note">فرع جديد فيه الملفات، يراجَع قبل أن تدخل %1$s.</string>
+    <string name="upload_dest_commit">commit على %1$s</string>
+    <string name="upload_dest_commit_note">في الفرع مباشرة: يراه الجميع فوراً.</string>
+    <string name="upload_protected">‏%1$s محمي: التغييرات تمر عبر طلب سحب.</string>
+    <string name="upload_checking">يُسأل GitHub عمّا يسمح به للحساب…</string>
+    <string name="upload_cannot_push">لا يكتب الحساب في هذا المستودع. طلب السحب من نسخة متفرعة (fork) لم يُدعم بعد.</string>
+    <string name="upload_options_failed">تعذّر سؤال GitHub: %1$s</string>
+    <string name="upload_message">رسالة الـ commit</string>
+    <string name="upload_message_pull">العنوان ورسالة الـ commit</string>
+    <string name="upload_remove_after">حذف النسخ المحلية بعد أن تصل إلى الفرع</string>
+    <string name="upload_remove_note">تذهب معها نسخها السابقة على هذا الجهاز. والنسخة التي تغيّرت في الأثناء تبقى.</string>
+    <string name="upload_done_local">إبقاؤها على الجهاز</string>
+    <string name="upload_open_pull">فتح طلب سحب</string>
+    <string name="upload_commit_to">commit إلى %1$s</string>
+    <string name="upload_sending">تُرسل الملفات إلى GitHub: %1$d</string>
+    <string name="upload_pull_opened">فُتح طلب السحب #%1$d في %2$s.</string>
+    <string name="upload_committed">أُضيف commit إلى %1$s: %2$s. تُحدَّث النسخة…</string>
+    <string name="upload_kept_local">بقيت نسخ محلية تختلف عمّا في الفرع: %1$d</string>
+    <string name="upload_bad_files">لا ملف يُرسل، أو اسم لا يحمله مستودع.</string>
+    <string name="upload_nothing_changed">الملفات على %1$s كما هي: لا شيء يُرسل.</string>
+    <string name="upload_changed_on_site">تغيّر على GitHub بعد آخر تحديث: %1$s. لم يُكتب فوقه شيء: حدّث المستودع لتراه أولاً.</string>
+    <string name="upload_branch_refused">لم يحرّك GitHub الفرع: تحرّك في الأثناء، أو هو محمي. حدّث المستودع، أو افتح طلب سحب.</string>
+    <string name="upload_no_permission">لا يكتب الحساب الملفات هنا. تطبيق GitHub: يمنحه صاحبه صلاحية Contents: Read and write، ثم تقبلها على GitHub. الرمز الدقيق: Repository permissions ← Contents: Read and write. الرمز الكلاسيكي: نطاق repo.</string>
+    <string name="upload_no_permission_named">لا يُسمح للحساب بهذا هنا. يطلب GitHub الصلاحية: %1$s.</string>
+    <string name="upload_no_access">لم يجد GitHub المستودع للكتابة: الحساب يقرؤه فقط.</string>
 </resources>

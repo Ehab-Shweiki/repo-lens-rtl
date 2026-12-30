@@ -49,6 +49,7 @@ import androidx.compose.material.icons.automirrored.outlined.InsertDriveFile
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Share
@@ -719,6 +720,10 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
                     HorizontalDivider()
                     FileMenuItem(stringResource(R.string.refresh_repo), Icons.Filled.Refresh, enabled = !fetching) { close(); vm.fetch(repo.id) }
                     if (loc is Location.File && isLocal) {
+                        // إلى المستودع على GitHub: طلب سحب أو commit (P4.55)
+                        if (vm.canUpload(repo.id)) {
+                            FileMenuItem(stringResource(R.string.send_to_github), Icons.Outlined.CloudUpload) { close(); vm.askUpload(repo.id, listOf(path)) }
+                        }
                         FileMenuItem(stringResource(R.string.delete_local_file), Icons.Outlined.Delete) { close(); deleteLocal = true }
                     }
                     FileMenuItem(stringResource(R.string.settings), Icons.Outlined.Settings) { close(); openSettings() }

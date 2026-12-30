@@ -20,7 +20,7 @@ On github.com: Settings -> Developer settings -> GitHub Apps -> **New GitHub App
 | Request user authorization (OAuth) during installation | leave unchecked |
 | **Enable Device Flow** | **check** |
 | Webhook -> Active | **uncheck** |
-| Repository permissions | **Contents**: Read-only · **Pull requests**: Read and write · **Issues**: Read and write (Metadata: Read-only is added by GitHub) |
+| Repository permissions | **Contents**: Read and write, to [add files to the repository](repo-upload.md) by a pull request or a commit (P4.55; Read-only is enough for everything else) · **Pull requests**: Read and write · **Issues**: Read and write (Metadata: Read-only is added by GitHub) |
 | Account permissions | **Gists**: Read and write, for [notes through GitHub](notes-sync.md) (P4.52). Without it everything else works, and sync says the permission is missing |
 | Where can this GitHub App be installed? | *Only on this account* if you alone use the app; *Any account* if other people will read their own repositories with it |
 
@@ -45,6 +45,16 @@ set **Gists** to **Read and write**, and choose *Save changes*. GitHub then asks
 new permission. Until a user accepts it, their sync is refused, and the app names the missing permission.
 If it is still refused after accepting, remove the account in the app and sign in again, so that the new
 token carries the permission.
+
+## Giving an existing GitHub App Contents: Read and write (P4.55)
+
+[Adding files to the repository](repo-upload.md) writes a branch and a commit with the signed-in
+account. On the app's page, `https://github.com/settings/apps/docs-rtl-reader/permissions`, open
+**Repository permissions**, set **Contents** to **Read and write**, and choose *Save changes*. GitHub then
+asks the owner of every installation to accept the new permission (Settings -> Applications -> the app ->
+*Review request*). Until it is accepted, sending is refused and the app says how to grant it; reading,
+comments and notes work as before. If it is still refused after accepting, remove the account in the app
+and sign in again. A user writes only where GitHub already lets them write: the app never widens that.
 
 ## What a user does
 

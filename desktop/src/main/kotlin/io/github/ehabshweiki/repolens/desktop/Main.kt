@@ -37,6 +37,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.NoteAdd
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.SaveAlt
 import androidx.compose.material.icons.filled.AccountTree
@@ -510,6 +511,8 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 RepoAccountDialog(model, entry, onAddAccount = { accountOpen = true }) { model.accountFor = null }
             }
             model.shareFor?.let { id -> model.state.repo(id) }?.let { entry -> ShareRepoDialog(model, entry) { model.shareFor = null } }
+            // إرسال ملفات محلية إلى المستودع على GitHub (P4.55)
+            model.uploadAsk?.let { UploadDialog(model, it) }
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
             model.progress?.let {
                 LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -730,6 +733,17 @@ private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> U
                 }
                 IconButton(onClick = { chooseLocalFiles().takeIf { it.isNotEmpty() }?.let { scope.launch { model.addLocal(it) } } }) {
                     Icon(Icons.AutoMirrored.Filled.NoteAdd, tr("إضافة ملفات محلية… (خارج git، إلى المجلد المفتوح)", "Add local files… (outside git, to the open folder)"))
+                }
+                // الملفات المحلية إلى المستودع على GitHub: ما تحت المجلد المفتوح مختار أولاً (P4.55)
+                if (model.canUpload(entry.id)) {
+                    IconButton(onClick = {
+                        val all = model.localPaths(entry.id)
+                        val here = all.filter { model.dir.isEmpty() || it.startsWith(model.dir + "/") }
+                        if (all.isEmpty()) model.message = tr("لا ملفات محلية في هذا المستودع بعد.", "No local files in this repository yet.")
+                        else model.askUpload(entry.id, here.ifEmpty { all })
+                    }) {
+                        Icon(Icons.Outlined.CloudUpload, tr("إرسال الملفات المحلية إلى GitHub… (طلب سحب أو commit)", "Send local files to GitHub… (pull request or commit)"))
+                    }
                 }
             }
             SearchBox(model, focus)

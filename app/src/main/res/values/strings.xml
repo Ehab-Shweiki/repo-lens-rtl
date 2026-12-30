@@ -616,4 +616,39 @@
     <!-- P4.53: a text cut by … opens on a tap -->
     <string name="text_unfold">Show all of the text</string>
     <string name="text_fold">Fold the text</string>
+    <!-- P4.55: add files to the repository on GitHub (pull request or commit) -->
+    <string name="send_to_github">Send to GitHub…</string>
+    <string name="send_local_to_github">Send local files to GitHub…</string>
+    <string name="upload_needs_account">Sending files to the repository needs its GitHub account.</string>
+    <string name="upload_title">Add to %1$s</string>
+    <string name="upload_files">Files: %1$d of %2$d</string>
+    <string name="upload_dest">Where to</string>
+    <string name="upload_dest_local">On this device only</string>
+    <string name="upload_dest_local_note">A local file beside the copy, outside git, as before.</string>
+    <string name="upload_dest_pull">A pull request</string>
+    <string name="upload_dest_pull_note">A new branch with the files, reviewed before they join %1$s.</string>
+    <string name="upload_dest_commit">A commit on %1$s</string>
+    <string name="upload_dest_commit_note">Straight into the branch: everyone sees it at once.</string>
+    <string name="upload_protected">%1$s is protected: changes go through a pull request.</string>
+    <string name="upload_checking">Asking GitHub what the account may do…</string>
+    <string name="upload_cannot_push">The account may not write in this repository. A pull request from a fork is not supported yet.</string>
+    <string name="upload_options_failed">Could not ask GitHub: %1$s</string>
+    <string name="upload_message">Commit message</string>
+    <string name="upload_message_pull">Title and commit message</string>
+    <string name="upload_remove_after">Remove the local copies once they are in the branch</string>
+    <string name="upload_remove_note">Their earlier versions on this device go with them. A copy changed in the meantime stays.</string>
+    <string name="upload_done_local">Keep on this device</string>
+    <string name="upload_open_pull">Open a pull request</string>
+    <string name="upload_commit_to">Commit to %1$s</string>
+    <string name="upload_sending">Files being sent to GitHub: %1$d</string>
+    <string name="upload_pull_opened">Pull request #%1$d opened in %2$s.</string>
+    <string name="upload_committed">Committed to %1$s: %2$s. Refreshing the copy…</string>
+    <string name="upload_kept_local">Local copies kept, as they differ from the branch: %1$d</string>
+    <string name="upload_bad_files">No file to send, or a name a repository cannot hold.</string>
+    <string name="upload_nothing_changed">The files are already on %1$s as they are: nothing to send.</string>
+    <string name="upload_changed_on_site">Changed on GitHub since the last refresh: %1$s. Nothing was written over it: refresh to see it first.</string>
+    <string name="upload_branch_refused">GitHub did not move the branch: it moved meanwhile, or it is protected. Refresh, or open a pull request.</string>
+    <string name="upload_no_permission">The account may not write files here. GitHub app: its owner gives it Contents: Read and write, then you accept it on GitHub. Fine-grained token: Repository permissions → Contents: Read and write. Classic token: the repo scope.</string>
+    <string name="upload_no_permission_named">The account may not do this here. GitHub asks for the permission: %1$s.</string>
+    <string name="upload_no_access">GitHub did not find the repository for writing: the account may only read it.</string>
 </resources>

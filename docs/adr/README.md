@@ -22,6 +22,7 @@
 | [0013](0013-accounts-on-several-sites.md) | Accounts on several sites (GitHub, GitLab, Bitbucket, Codeberg and Gitea), several on one site; each repository bound to one account that serves it, never another; a token sent only to its own server, each in its own encrypted file | accepted |
 | [0014](0014-update-in-place.md) | The first application id (`io.github.ehabshweiki.docsreader`) and sideload key come back, so the next APK updates 0.3.3 in place; 0.3.3's GitHub sign-in becomes an account, and the desktop's old data folder is moved | accepted |
 | [0015](0015-notes-through-github.md) | Notes go through secret gists in the user's GitHub account, encrypted on the device (AES-256-GCM): one gist per account syncs the user's devices under a key from a passphrase; one gist per shared repository is read by others through a link that carries its key after `#`; no commit, no server | accepted |
+| [0016](0016-adding-files-through-the-git-data-api.md) | Files are added to a GitHub repository with one commit through the Git Data API (blobs, a tree on the branch's tree, a commit), no clone or push: a pull request on a new branch by default, a direct commit without force when the account may push and the branch is not protected; a file changed on the site since the last fetch is refused; Contents: Read and write | accepted |
 
 Template: context (what forced a choice), decision, consequences, alternatives that
 were weighed.

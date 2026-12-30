@@ -143,6 +143,9 @@ data class Gist(
     val updatedAt: Long?,
 )
 
+/** ما للمستخدم في مستودع (P4.55): الكتابة فيه، وفرعه الافتراضي. */
+data class RepoAccess(val canPush: Boolean, val defaultBranch: String? = null)
+
 /** gist في قائمة المستخدم: أسماء ملفاته بلا نصوصها. */
 data class GistSummary(val id: String, val description: String?, val files: Set<String>, val url: String)
 
@@ -633,6 +636,120 @@ class GitHubApi(
         return posted(res, (res.json() as? JsonObject)?.int("number"))
     }
 
+    // ───────── إضافة ملفات إلى المستودع (P4.55): commit واحد عبر Git Data API، مباشرة أو في Pull Request ─────────
+
+    /** ما للمستخدم في المستودع: الكتابة فيه (push)، وفرعه الافتراضي. */
+    fun access(repo: RemoteIdentity): RepoAccess {
+        val o = call("GET", repo.apiPath).json() as? JsonObject ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a repository")
+        val push = ((o["permissions"] as? JsonObject)?.get("push") as? JsonPrimitive)?.contentOrNull == "true"
+        return RepoAccess(canPush = push, defaultBranch = o.string("default_branch"))
+    }
+
+    /** هل الفرع محمي (قد يرفض GitHub تحريكه مباشرة)؟ */
+    fun branchProtected(repo: RemoteIdentity, branch: String): Boolean {
+        val o = call("GET", "${repo.apiPath}/branches/${segment(branch)}").json() as? JsonObject
+        return (o?.get("protected") as? JsonPrimitive)?.contentOrNull == "true"
+    }
+
+    /** آخر commit على الفرع الآن. */
+    fun branchHead(repo: RemoteIdentity, branch: String): String {
+        val o = call("GET", "${repo.apiPath}/git/ref/heads/${refPath(branch)}").json() as? JsonObject
+        return (o?.get("object") as? JsonObject)?.string("sha") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no commit")
+    }
+
+    /** شجرة الـ commit [sha]. */
+    fun commitTree(repo: RemoteIdentity, sha: String): String {
+        val o = call("GET", "${repo.apiPath}/git/commits/${hex(sha)}").json() as? JsonObject
+        return (o?.get("tree") as? JsonObject)?.string("sha") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no tree")
+    }
+
+    /** معرّف الملف [path] في الـ commit [ref]، أو null إن لم يكن فيه. */
+    fun fileId(repo: RemoteIdentity, path: String, ref: String): String? = try {
+        val o = call("GET", "${repo.apiPath}/contents/${path.split('/').joinToString("/") { segment(it) }}?ref=${segment(ref)}").json()
+        // مجلد بهذا الاسم: قائمة لا ملف
+        (o as? JsonObject)?.takeIf { it.string("type") == "file" }?.string("sha")
+    } catch (e: GitHubException) {
+        if (e.kind == GitHubErrorKind.NOT_FOUND) null else throw e
+    }
+
+    /** محتوى ملف (أي نوع) في المستودع، ومعرّفه. */
+    fun createBlob(repo: RemoteIdentity, bytes: ByteArray): String {
+        val payload = buildJsonObject {
+            put("content", java.util.Base64.getEncoder().encodeToString(bytes))
+            put("encoding", "base64")
+        }
+        return (call("POST", "${repo.apiPath}/git/blobs", payload).json() as? JsonObject)?.string("sha")
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no blob")
+    }
+
+    /** شجرة [base] وفيها [files] (مسار → معرّف المحتوى)، جديدةً أو مكان القديمة. */
+    fun createTree(repo: RemoteIdentity, base: String, files: Map<String, String>): String {
+        val payload = buildJsonObject {
+            put("base_tree", hex(base))
+            put("tree", buildJsonArray {
+                files.forEach { (path, blob) ->
+                    add(buildJsonObject {
+                        put("path", path)
+                        put("mode", "100644")
+                        put("type", "blob")
+                        put("sha", hex(blob))
+                    })
+                }
+            })
+        }
+        return (call("POST", "${repo.apiPath}/git/trees", payload).json() as? JsonObject)?.string("sha")
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no tree")
+    }
+
+    /** commit بالشجرة [tree] بعد [parent]؛ كاتبه صاحب الدخول. */
+    fun createCommit(repo: RemoteIdentity, message: String, tree: String, parent: String): String {
+        val payload = buildJsonObject {
+            put("message", message)
+            put("tree", hex(tree))
+            put("parents", buildJsonArray { add(hex(parent)) })
+        }
+        return (call("POST", "${repo.apiPath}/git/commits", payload).json() as? JsonObject)?.string("sha")
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer has no commit")
+    }
+
+    /** يحرّك الفرع إلى [sha] بلا قوة: GitHub يرفضه إن لم يكن [sha] بعد رأسه (تغيّر الفرع في الأثناء). */
+    fun moveBranch(repo: RemoteIdentity, branch: String, sha: String) {
+        val payload = buildJsonObject {
+            put("sha", hex(sha))
+            put("force", false)
+        }
+        call("PATCH", "${repo.apiPath}/git/refs/heads/${refPath(branch)}", payload)
+    }
+
+    /** فرع جديد عند [sha]. */
+    fun createBranch(repo: RemoteIdentity, branch: String, sha: String) {
+        val payload = buildJsonObject {
+            put("ref", "refs/heads/$branch")
+            put("sha", hex(sha))
+        }
+        call("POST", "${repo.apiPath}/git/refs", payload)
+    }
+
+    /** Pull Request من الفرع [head] إلى [base] في المستودع نفسه. */
+    fun createPull(repo: RemoteIdentity, title: String, head: String, base: String, body: String): Posted {
+        val payload = buildJsonObject {
+            put("title", title)
+            put("head", head)
+            put("base", base)
+            put("body", body)
+        }
+        val res = call("POST", "${repo.apiPath}/pulls", payload)
+        return posted(res, (res.json() as? JsonObject)?.int("number"))
+    }
+
+    /** اسم فرع في مسار: أجزاؤه مرمَّزة، والفواصل باقية. */
+    private fun refPath(branch: String): String = branch.split('/').joinToString("/") { segment(it) }
+
+    private fun hex(sha: String): String {
+        if (!SHA.matches(sha)) throw GitHubException(GitHubErrorKind.INVALID, "Not a git object id")
+        return sha
+    }
+
     // ───────── gist (P4.52): ملاحظات مشفّرة تُزامَن وتُشارَك بلا commits ─────────
 
     /** gists المستخدم كلها (العامة والسرية)، بأسماء ملفاتها. */
@@ -767,6 +884,7 @@ class GitHubApi(
         private const val MAX_LIST_PAGES = 10
         private const val ITEMS_PER_PAGE = 30
         private val GIST_ID = Regex("[0-9A-Za-z]{1,64}")
+        private val SHA = Regex("[0-9a-f]{40}|[0-9a-f]{64}")
 
         /** وقت بصيغة ISO 8601 كما يكتبه GitHub (2026-12-06T10:00:00Z). */
         internal fun parseTime(text: String): Long? = runCatching { java.time.OffsetDateTime.parse(text.trim()).toInstant().toEpochMilli() }.getOrNull()

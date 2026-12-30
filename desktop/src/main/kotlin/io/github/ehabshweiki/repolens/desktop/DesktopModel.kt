@@ -4,6 +4,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.repolens.core.AppState
+import io.github.ehabshweiki.repolens.core.LocalUpload
+import io.github.ehabshweiki.repolens.core.RepoUpload
+import io.github.ehabshweiki.repolens.core.UploadException
+import io.github.ehabshweiki.repolens.core.UploadMode
+import io.github.ehabshweiki.repolens.core.UploadNames
+import io.github.ehabshweiki.repolens.core.UploadOptions
+import io.github.ehabshweiki.repolens.core.UploadProblem
 import io.github.ehabshweiki.repolens.core.CompareInfo
 import io.github.ehabshweiki.repolens.core.CompareSide
 import io.github.ehabshweiki.repolens.core.EntryKind
@@ -1013,6 +1020,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             added.size == 1 -> navigate(Location.File(entry.id, added.single(), local = true))
             added.isNotEmpty() -> message = tr("أُضيفت ملفات محلية: ${added.size}", "Local files added: ${added.size}")
         }
+        // تُحفظ على الجهاز أولاً، ثم يُختار أن تبقى عليه وحده أو تذهب إلى GitHub (P4.55)
+        if (added.isNotEmpty() && canUpload(entry.id)) uploadAsk = UploadAsk(entry.id, added, added = true)
     }
 
     // ───── ملفات تُفتح من خارج التطبيق (P4.51) ─────
@@ -1080,6 +1089,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
         message = tr("حُفظ في ${entry.name} ملفاً محلياً.", "Saved to ${entry.name} as a local file.")
         openInNewTab(Location.File(repoId, saved, local = true))
+        if (canUpload(repoId)) uploadAsk = UploadAsk(repoId, listOf(saved), added = true)
     }
 
     /** يزيل الملف المفتوح [path] ونسخه من التطبيق (لا يُمسّ الأصل)، ويغلق ما عرضه. */
@@ -1154,6 +1164,132 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
         load()
         message = tr("حُذف الملف المحلي ${path.substringAfterLast('/')}.", "Deleted the local file ${path.substringAfterLast('/')}.")
+    }
+
+    // ───── إضافة الملفات إلى المستودع على GitHub (P4.55) ─────
+
+    /** طلب إرسال ملفات محلية إلى GitHub، كما في أندرويد: [paths] مختارة أولاً، و[added] أنها أُضيفت للتو. */
+    data class UploadAsk(val repoId: String, val paths: List<String>, val added: Boolean = false)
+
+    /** نافذة الإرسال المعروضة الآن، أو null. */
+    var uploadAsk by mutableStateOf<UploadAsk?>(null)
+
+    /** المستودعات التي تُرسل منها ملفات الآن. */
+    var uploading by mutableStateOf(setOf<String>())
+        private set
+
+    /** المستودع على GitHub وله حساب GitHub: تُرسل إليه ملفاته المحلية. */
+    fun canUpload(repoId: String): Boolean = state.repo(repoId)?.let { it.remote != null && gitHubAccountOf(it) != null } == true
+
+    fun askUpload(repoId: String, paths: List<String>, added: Boolean = false) {
+        if (!canUpload(repoId)) {
+            say(tr("إرسال الملفات إلى المستودع يحتاج حسابه على GitHub.", "Sending files to the repository needs its GitHub account."), tr("الحساب", "Account")) { accountFor = repoId }
+            return
+        }
+        uploadAsk = UploadAsk(repoId, paths, added)
+    }
+
+    /** كل الملفات المحلية في [repoId] بمساراتها. */
+    fun localPaths(repoId: String): List<String> = localFiles(repoId)?.all().orEmpty()
+
+    /** ما كان من [paths] في فرع المستودع: رسالته «Update» لا «Add». */
+    suspend fun inBranch(repoId: String, paths: List<String>): Set<String> = withContext(Dispatchers.IO) {
+        val entry = state.repo(repoId) ?: return@withContext emptySet()
+        val git = repoForId(repoId) ?: return@withContext emptySet()
+        paths.filterTo(HashSet()) { runCatching { git.blobId(entry.branch, it) != null }.getOrDefault(false) }
+    }
+
+    /** ما يسمح به GitHub لحساب المستودع: طلب سحب، وcommit مباشر على فرعه. */
+    suspend fun uploadOptions(repoId: String): Result<UploadOptions> = withContext(Dispatchers.IO) {
+        val entry = state.repo(repoId)
+        val remote = entry?.remote ?: return@withContext Result.failure(IllegalStateException("not on GitHub"))
+        withGitHub(entry) { api -> RepoUpload(api).options(remote, entry.branch) } ?: Result.failure(IllegalStateException("no GitHub account"))
+    }
+
+    /** سبب لا يُرسل معه شيء إلى فرع [branch]، كما في أندرويد. */
+    fun uploadProblem(e: Throwable, branch: String): String {
+        val github = e as? GitHubException
+        return when {
+            e is UploadException -> when (e.problem) {
+                UploadProblem.BAD_FILES -> tr("لا ملف يُرسل، أو اسم لا يحمله مستودع.", "No file to send, or a name a repository cannot hold.")
+                UploadProblem.NOTHING_CHANGED -> tr("الملفات على $branch كما هي: لا شيء يُرسل.", "The files are already on $branch as they are: nothing to send.")
+                UploadProblem.CHANGED_ON_SITE -> e.paths.joinToString("، ") { it.substringAfterLast('/') }.let { names ->
+                    tr("تغيّر على GitHub بعد آخر تحديث: $names. لم يُكتب فوقه شيء: حدّث المستودع لتراه أولاً.", "Changed on GitHub since the last refresh: $names. Nothing was written over it: refresh to see it first.")
+                }
+                UploadProblem.BRANCH_REFUSED -> tr("لم يحرّك GitHub الفرع: تحرّك في الأثناء، أو هو محمي. حدّث المستودع، أو افتح طلب سحب.", "GitHub did not move the branch: it moved meanwhile, or it is protected. Refresh, or open a pull request.")
+            }
+            // صلاحية أخرى غير Contents (فتح طلب السحب): تُسمّى كما طلبها GitHub
+            github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission?.contains("contents") == false ->
+                tr("لا يُسمح للحساب بهذا هنا. يطلب GitHub الصلاحية: ${github.requiredPermission}.", "The account may not do this here. GitHub asks for the permission: ${github.requiredPermission}.")
+            github?.kind == GitHubErrorKind.FORBIDDEN -> tr(
+                "لا يكتب الحساب الملفات هنا. تطبيق GitHub: يمنحه صاحبه صلاحية Contents: Read and write، ثم تقبلها على GitHub. الرمز الدقيق: Repository permissions ← Contents: Read and write. الرمز الكلاسيكي: نطاق repo.",
+                "The account may not write files here. GitHub app: its owner gives it Contents: Read and write, then you accept it on GitHub. Fine-grained token: Repository permissions → Contents: Read and write. Classic token: the repo scope.",
+            )
+            // بلا حق الكتابة يجيب GitHub «غير موجود» لا «ممنوع»
+            github?.kind == GitHubErrorKind.NOT_FOUND -> tr("لم يجد GitHub المستودع للكتابة: الحساب يقرؤه فقط.", "GitHub did not find the repository for writing: the account may only read it.")
+            github?.kind == GitHubErrorKind.NETWORK -> tr("لا اتصال بـ GitHub.", "No connection to GitHub.")
+            github?.kind == GitHubErrorKind.RATE_LIMITED -> tr("تجاوز الحساب حدّ الطلبات على GitHub؛ يُعاد بعد قليل.", "The account hit GitHub's rate limit; try again shortly.")
+            else -> e.message ?: e.javaClass.simpleName
+        }
+    }
+
+    /**
+     * يرسل الملفات المحلية [paths] إلى فرع المستودع بـ [mode] في commit واحد رسالته [text]، كما في أندرويد. بعد
+     * الـ commit المباشر يُحدَّث المستودع، وإن طُلب [removeAfter] تُحذف النسخ المحلية التي صار في الفرع مثلها تماماً.
+     */
+    suspend fun sendLocalFiles(repoId: String, paths: List<String>, mode: UploadMode, text: String, removeAfter: Boolean) {
+        val entry = state.repo(repoId) ?: return
+        val remote = entry.remote ?: return
+        val local = localFiles(repoId) ?: return
+        if (paths.isEmpty() || repoId in uploading) return
+        uploadAsk = null
+        uploading = uploading + repoId
+        message = tr("تُرسل الملفات إلى GitHub: ${paths.size}", "Files being sent to GitHub: ${paths.size}")
+        val result = withContext(Dispatchers.IO) {
+            val prepared = LocalUpload.prepare(local, repoForId(repoId), entry.branch, paths)
+            val msg = text.ifBlank { UploadNames.message(prepared.files.map { it.path }, prepared.existing) }
+            withGitHub(entry) { api -> RepoUpload(api).send(remote, entry.branch, prepared.files, mode, msg, seenHead = prepared.seenHead, seen = prepared.seen) }
+                ?: Result.failure(IllegalStateException("no GitHub account"))
+        }
+        uploading = uploading - repoId
+        val done = result.getOrElse { e ->
+            val problem = (e as? UploadException)?.problem
+            when {
+                (e as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED -> gitHubAccountOf(entry)?.let(::signedOutBySite)
+                (e as? GitHubException)?.kind == GitHubErrorKind.FORBIDDEN -> say(uploadProblem(e, entry.branch), tr("الحسابات", "Accounts")) { accountFor = repoId }
+                problem == UploadProblem.CHANGED_ON_SITE || problem == UploadProblem.BRANCH_REFUSED ->
+                    say(uploadProblem(e, entry.branch), tr("تحديث", "Refresh")) { CoroutineScope(Dispatchers.Main).launch { if (selectedId == repoId) update() } }
+                else -> message = uploadProblem(e, entry.branch)
+            }
+            return
+        }
+        val pull = done.pull
+        if (pull != null) {
+            say(tr("فُتح طلب السحب #${pull.number ?: 0} في ${entry.name}.", "Pull request #${pull.number ?: 0} opened in ${entry.name}."), tr("فتح", "Open")) { browse(pull.url) }
+            return
+        }
+        message = tr("أُضيف commit إلى ${done.branch}: ${done.commit.take(7)}. تُحدَّث النسخة…", "Committed to ${done.branch}: ${done.commit.take(7)}. Refreshing the copy…")
+        // ما أُرسل يصل بالتحديث، ثم تُحذف نسخه المحلية إن طُلب
+        val fetched = fetchRecord(repoId, unseen = repoId != selectedId)
+        if (fetched.isFailure) {
+            message = tr("أُرسل الـ commit، وتعذّر تحديث النسخة: ", "The commit was sent, and the copy could not be refreshed: ") + gitFailure(fetched.exceptionOrNull()!!, entry.url, accountOf(entry))
+            return
+        }
+        var kept = 0
+        if (removeAfter) {
+            val git = repoForId(repoId)
+            val removed = if (git == null) emptyList() else withContext(Dispatchers.IO) { LocalUpload.removeSent(local, git, entry.branch, paths) }
+            kept = paths.size - removed.size
+            localVersion++
+            val shown = location as? Location.File
+            if (shown != null && shown.local && shown.repoId == repoId && shown.path in removed) replace(Location.File(repoId, shown.path))
+        }
+        if (selectedId == repoId) {
+            load()
+            revision++
+        }
+        message = if (kept > 0) tr("أُضيف commit إلى ${done.branch}، وبقيت نسخ محلية تختلف عمّا في الفرع: $kept", "Committed to ${done.branch}; local copies kept, as they differ from the branch: $kept")
+        else tr("أُضيف commit إلى ${done.branch}: ${done.commit.take(7)}.", "Committed to ${done.branch}: ${done.commit.take(7)}.")
     }
 
     // ───── الملاحظات السريعة ─────

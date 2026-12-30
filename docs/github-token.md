@@ -21,7 +21,7 @@ Fine-grained tokens -> Generate new token
 
 | Permission | Level | Needed for |
 | --- | --- | --- |
-| Contents | Read-only | cloning and updating private repositories; reading what a commit changed, commenting on it and reading the comments on it |
+| Contents | Read and write | cloning and updating private repositories; reading what a commit changed, commenting on it and reading the comments on it. *Write* is only for [adding files to the repository](repo-upload.md) by a pull request or a commit (P4.55): Read-only is enough for everything else |
 | Pull requests | Read and write | finding the branch's pull request, reading its review comments, writing them and replying |
 | Issues | Read and write | creating an issue from selected lines |
 | Metadata | Read-only | added by GitHub automatically |

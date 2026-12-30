@@ -4,6 +4,10 @@ import org.junit.Assert.assertFalse
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
+import io.github.ehabshweiki.repolens.core.GitHubErrorKind
+import io.github.ehabshweiki.repolens.core.GitHubException
+import io.github.ehabshweiki.repolens.core.UploadProblem
+import io.github.ehabshweiki.repolens.core.UploadException
 import io.github.ehabshweiki.repolens.core.RepoStorage
 import io.github.ehabshweiki.repolens.core.LocalFiles
 import io.github.ehabshweiki.repolens.core.OpenedFiles
@@ -695,6 +699,29 @@ class DesktopModelTest {
         } finally {
             listening.close()
         }
+    }
+
+    @Test
+    fun localFilesOfARepositoryOutsideGitHubStayOnTheDeviceAndRefusalsAreExplained() {
+        val m = added()
+        m.goTo("docs")
+        val outside = File(tmp, "out-up").apply { mkdirs() }
+        runBlocking { m.addLocal(listOf(File(outside, "a.md").apply { writeText("A\n") }, File(outside, "b.md").apply { writeText("B\n") })) }
+        val entry = m.selected!!
+        // مستودع ليس على GitHub (نسخة من مجلد): لا نافذة إرسال بعد الإضافة، ولا إرسال
+        assertNull(m.uploadAsk)
+        assertFalse(m.canUpload(entry.id))
+        assertEquals(listOf("docs/a.md", "docs/b.md"), m.localPaths(entry.id))
+        m.askUpload(entry.id, listOf("docs/a.md"))
+        assertNull(m.uploadAsk)
+        assertEquals("إرسال الملفات إلى المستودع يحتاج حسابه على GitHub.", m.message)
+        // ما كان منها في الفرع: لا شيء، فرسالتها «Add»
+        assertTrue(runBlocking { m.inBranch(entry.id, listOf("docs/a.md", "docs/guide.md")) } == setOf("docs/guide.md"))
+        // أسباب الرفض تُشرح باسم الفرع والملفات
+        assertEquals("الملفات على main كما هي: لا شيء يُرسل.", m.uploadProblem(UploadException(UploadProblem.NOTHING_CHANGED, "x"), "main"))
+        assertTrue(m.uploadProblem(UploadException(UploadProblem.CHANGED_ON_SITE, "x", listOf("docs/a.md")), "main").contains("a.md"))
+        assertTrue(m.uploadProblem(GitHubException(GitHubErrorKind.FORBIDDEN, "no", 403, "contents=write"), "main").contains("Contents: Read and write"))
+        assertEquals("لا يُسمح للحساب بهذا هنا. يطلب GitHub الصلاحية: pull_requests=write.", m.uploadProblem(GitHubException(GitHubErrorKind.FORBIDDEN, "no", 403, "pull_requests=write"), "main"))
     }
 
     @Test

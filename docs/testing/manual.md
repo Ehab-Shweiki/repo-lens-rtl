@@ -1357,3 +1357,15 @@ Android, a phone about 360dp wide (most phones held upright), with a few reposit
 | MT-645 | Open a folder of the home screen; then turn the phone to landscape | In ⋮: rename, remove, settings (and what did not fit); in landscape every button on the bar as before | not run |
 | MT-646 | A repository's folder with Back and Forward; the viewer of a Markdown file; a comparison of two versions | The folder: search, filter and ⋮ with refresh and history at its top. The viewer: find, history and ⋮ with compare. A comparison: ↑, ↓ (and the change's number when it fits) and ⋮ with History | not run |
 | MT-647 | The same in Arabic, and an opened file (from outside the app) and its versions compared | The same buttons from the other side, none over Back; the opened file's save and delete in ⋮ when they do not fit | not run |
+
+## Adding files to the repository on GitHub (P4.55)
+
+Android and Windows, a repository of yours on GitHub with its GitHub account, the GitHub App given **Contents: Read and write** (or a token with it), and a second account that may only read ([report](reports/2026-12-30-p4.55.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-648 | In a folder, *Add local files…* and pick two files; choose *A pull request*, keep the message, *Open a pull request* | The dialog opens after adding, *On this device only* first; then *Pull request #n opened* with *Open*. On GitHub: a branch `repolens/…`, one commit with both files, the pull request into the branch listing them. The local copies stay | not run |
+| MT-649 | Open a local file -> ⋮ -> *Send to GitHub…*; choose *A commit on main*, keep *Remove the local copies…* | *Committed to main*, then the copy refreshes: the file is in git (no *Local* badge), the local copy gone; the open tab shows the git file | not run |
+| MT-650 | Protect main on GitHub; open the dialog again. Then change a file on GitHub that is also a local file here, without refreshing, and send it as a commit (main unprotected) | Protected: the commit greyed out, *main is protected*. Changed on the site: *Changed on GitHub since the last refresh*, with *Refresh*; nothing written over it | not run |
+| MT-651 | With the read-only account, and with an account lacking Contents: Read and write | Read-only: both options greyed out, *The account may not write in this repository*. Missing permission: *The account may not write files here* with how to grant it | not run |
+| MT-652 | The same on Windows (the cloud button, right-click *Send to GitHub…*), and in English and Arabic | The same dialog and messages; a repository outside GitHub shows no cloud button and keeps its files on the device | not run |

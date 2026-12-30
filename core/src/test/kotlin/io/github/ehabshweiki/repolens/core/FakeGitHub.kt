@@ -77,10 +77,19 @@ class FakeGitHub(
     /** صلاحيات لم تُمنح لرمز دقيق: pull_requests أو issues أو contents. */
     val missing = ConcurrentHashMap<String, Set<String>>()
 
+    /** مستودعات لا يكتب فيها رمز معيّن (permissions.push false)، بصيغة owner/name (P4.55). */
+    val readOnly = ConcurrentHashMap<String, Set<String>>()
+
+    /** فروع محمية لا تُحرَّك مباشرة: owner/name:branch (P4.55). */
+    val protectedBranches: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     /** مستودعات أُطفئت فيها الـ Issues. */
     val issuesDisabled: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     val created = CopyOnWriteArrayList<Created>()
+
+    /** الفروع التي حُرّكت عبر الواجهة: owner/name:branch (P4.55). */
+    val moved = CopyOnWriteArrayList<String>()
 
     /**
      * التعليقات الموجودة «على GitHub» كما تُعاد في القوائم: ما أنشأه أي مستخدم عبر الواجهة، وما يضيفه
@@ -476,6 +485,12 @@ class FakeGitHub(
         val token = headers["authorization"]?.removePrefix("Bearer ")?.trim()
         val user = token?.let(::userOf)
             ?: return ex.reply(401, """{"message":"Bad credentials","documentation_url":"https://docs.github.com/rest"}""")
+        REPO_ROOT.matchEntire(path.removePrefix("/api"))?.takeIf { ex.requestMethod == "GET" }?.let { m ->
+            val repo = m.groupValues[1]
+            if (reposRoot == null || !File(reposRoot, "$repo.git").isDirectory || !reaches(token, user, repo)) return ex.reply(404, NOT_FOUND)
+            val o = repoJson(repo, ex.requestHeaders.getFirst("Host"))
+            return ex.reply(200, JsonObject(o + ("permissions" to buildJsonObject { put("admin", false); put("push", repo !in readOnly[token].orEmpty()); put("pull", true) })).toString())
+        }
         REPO_API.matchEntire(path.removePrefix("/api"))?.let { return repoApi(ex, token, user, it.groupValues[1], it.groupValues[2]) }
         if (ex.requestMethod == "GET" && path == "/api/search/issues") return search(ex, token, user)
         if (accountApi(ex, token, user, path.removePrefix("/api"))) return
@@ -850,6 +865,127 @@ class FakeGitHub(
                 }.toString(),
             )
         }
+        // ───────── Git Data API (P4.55): على المستودع نفسه بـ git، فيُرى ما أُرسل باستنساخه وتحديثه ─────────
+        /** الكتابة في المستودع: بلا push يجيب GitHub 404، وبلا صلاحية Contents للكتابة 403 بالصلاحية المطلوبة. */
+        fun writable(): Boolean {
+            if (repo in readOnly[token].orEmpty()) { ex.reply(404, NOT_FOUND); return false }
+            if ("contents_write" in missing[token].orEmpty()) {
+                ex.responseHeaders.add("X-Accepted-GitHub-Permissions", "contents=write")
+                ex.reply(403, """{"message":"Resource not accessible by integration","documentation_url":"https://docs.github.com/rest"}""")
+                return false
+            }
+            return true
+        }
+        fun revParse(rev: String): String? = git(dir, "rev-parse", "--verify", "-q", rev).let { (code, out) -> out.trim().takeIf { code == 0 && it.isNotEmpty() } }
+        HEAD_REF.matchEntire(rest)?.takeIf { method == "GET" && rest.startsWith("git/ref/") }?.let { m ->
+            if (!allowed("contents", "read")) return
+            val sha = revParse("refs/heads/${m.groupValues[1]}") ?: return ex.reply(404, NOT_FOUND)
+            return ex.reply(200, buildJsonObject {
+                put("ref", "refs/heads/${m.groupValues[1]}")
+                putJsonObject("object") { put("sha", sha); put("type", "commit") }
+            }.toString())
+        }
+        GIT_COMMIT.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("contents", "read")) return
+            val tree = revParse("${m.groupValues[1]}^{tree}") ?: return ex.reply(404, NOT_FOUND)
+            return ex.reply(200, buildJsonObject { put("sha", m.groupValues[1]); putJsonObject("tree") { put("sha", tree) } }.toString())
+        }
+        CONTENTS.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            if (!allowed("contents", "read")) return
+            val ref = query(ex)["ref"] ?: "HEAD"
+            val wanted = m.groupValues[1]
+            // القائمة كاملة بـ -z لا الاسم في سطر الأوامر: JVM بلا لغة UTF-8 يمرّر الحروف غير اللاتينية علامات «?»
+            val entries = git(dir, "ls-tree", "-r", "-z", "--full-tree", ref).second.split('\u0000').filter { '\t' in it }
+                .associate { e -> e.substringAfter('\t') to e.substringBefore('\t').split(' ')[2] }
+            entries[wanted]?.let { sha -> return ex.reply(200, buildJsonObject { put("type", "file"); put("path", wanted); put("sha", sha) }.toString()) }
+            return if (entries.keys.any { it.startsWith("$wanted/") }) ex.reply(200, "[]") else ex.reply(404, NOT_FOUND)
+        }
+        BRANCH.matchEntire(rest)?.takeIf { method == "GET" }?.let { m ->
+            val sha = revParse("refs/heads/${m.groupValues[1]}") ?: return ex.reply(404, """{"message":"Branch not found"}""")
+            return ex.reply(200, buildJsonObject {
+                put("name", m.groupValues[1])
+                put("protected", "$repo:${m.groupValues[1]}" in protectedBranches)
+                putJsonObject("commit") { put("sha", sha) }
+            }.toString())
+        }
+        if (method == "POST" && rest == "git/blobs") {
+            if (!writable()) return
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            if (sent.text("encoding") != "base64") return invalid("Blob", "encoding", "base64 only here")
+            val bytes = java.util.Base64.getDecoder().decode(sent.text("content").orEmpty())
+            val sha = gitWith(dir, emptyMap(), bytes, "hash-object", "-w", "--stdin").second.trim()
+            created += Created("blob", repo, buildJsonObject { put("size", bytes.size) }, sha)
+            return ex.reply(201, buildJsonObject { put("sha", sha) }.toString())
+        }
+        if (method == "POST" && rest == "git/trees") {
+            if (!writable()) return
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            val index = File.createTempFile("fake-index", null).apply { delete() }
+            try {
+                val env = mapOf("GIT_INDEX_FILE" to index.absolutePath)
+                sent.text("base_tree")?.let { base -> if (gitWith(dir, env, null, "read-tree", base).first != 0) return invalid("Tree", "base_tree", "Invalid tree") }
+                val lines = StringBuilder()
+                for (e in (sent["tree"] as? JsonArray).orEmpty()) {
+                    val o = e as JsonObject
+                    val blob = o.text("sha").orEmpty()
+                    if (git(dir, "cat-file", "-e", "$blob^{blob}").first != 0) return invalid("Tree", "tree.sha", "$blob is not a blob")
+                    lines.append(o.text("mode")).append(' ').append(blob).append('\t').append(o.text("path")).append('\u0000')
+                }
+                // المسارات من المدخل بـ -z: تبقى الحروف كما هي
+                gitWith(dir, env, lines.toString().toByteArray(), "update-index", "--add", "-z", "--index-info")
+                val sha = gitWith(dir, env, null, "write-tree").second.trim()
+                return ex.reply(201, buildJsonObject { put("sha", sha) }.toString())
+            } finally {
+                index.delete()
+            }
+        }
+        if (method == "POST" && rest == "git/commits") {
+            if (!writable()) return
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            val parents = (sent["parents"] as? JsonArray).orEmpty().flatMap { listOf("-p", (it as JsonPrimitive).content) }
+            val who = mapOf(
+                "GIT_AUTHOR_NAME" to user.login, "GIT_AUTHOR_EMAIL" to "${user.login}@users.noreply.github.com",
+                "GIT_COMMITTER_NAME" to "GitHub", "GIT_COMMITTER_EMAIL" to "noreply@github.com",
+            )
+            val (code, out) = gitWith(dir, who, sent.text("message").orEmpty().toByteArray(), "commit-tree", sent.text("tree").orEmpty(), *parents.toTypedArray(), "-F", "-")
+            if (code != 0) return invalid("Commit", "tree", "Invalid tree or parent")
+            created += Created("commit", repo, sent, out.trim())
+            return ex.reply(201, buildJsonObject { put("sha", out.trim()) }.toString())
+        }
+        HEAD_REF.matchEntire(rest)?.takeIf { method == "PATCH" && rest.startsWith("git/refs/") }?.let { m ->
+            if (!writable()) return
+            val branch = m.groupValues[1]
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            val new = sent.text("sha").orEmpty()
+            val old = revParse("refs/heads/$branch") ?: return ex.reply(422, """{"message":"Reference does not exist"}""")
+            if ("$repo:$branch" in protectedBranches) return ex.reply(422, """{"message":"Protected branch update failed for refs/heads/$branch."}""")
+            val force = sent.text("force") == "true"
+            if (!force && git(dir, "merge-base", "--is-ancestor", old, new).first != 0) return ex.reply(422, """{"message":"Update is not a fast forward"}""")
+            git(dir, "update-ref", "refs/heads/$branch", new, old)
+            moved += "$repo:$branch"
+            return ex.reply(200, buildJsonObject { put("ref", "refs/heads/$branch"); putJsonObject("object") { put("sha", new) } }.toString())
+        }
+        if (method == "POST" && rest == "git/refs") {
+            if (!writable()) return
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            val ref = sent.text("ref").orEmpty()
+            if (!ref.startsWith("refs/")) return invalid("Reference", "ref", "ref must start with refs/")
+            if (revParse(ref) != null) return ex.reply(422, """{"message":"Reference already exists"}""")
+            if (git(dir, "update-ref", ref, sent.text("sha").orEmpty(), "").first != 0) return invalid("Reference", "sha", "Object does not exist")
+            return ex.reply(201, buildJsonObject { put("ref", ref); putJsonObject("object") { put("sha", sent.text("sha").orEmpty()) } }.toString())
+        }
+        if (method == "POST" && rest == "pulls") {
+            if (!allowed("pull_requests", "write")) return
+            if (repo in readOnly[token].orEmpty()) return ex.reply(404, NOT_FOUND)
+            val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
+            val head = sent.text("head").orEmpty()
+            val base = sent.text("base").orEmpty()
+            if (revParse("refs/heads/$head") == null) return invalid("PullRequest", "head", "head is invalid")
+            if (revParse("refs/heads/$base") == null) return invalid("PullRequest", "base", "base is invalid")
+            val number = (pulls.filter { it.repo == repo }.maxOfOrNull { it.number } ?: 0) + 1
+            pulls += Pull(repo, number, head, base, sent.text("body").orEmpty(), sent.text("title").orEmpty(), login = user.login)
+            return created("pull", sent, "$web/pull/$number", number)
+        }
         when ("$method $rest") {
             "GET pulls" -> {
                 if (!allowed("pull_requests", "read")) return
@@ -925,6 +1061,18 @@ class FakeGitHub(
             put("incomplete_results", false)
             put("items", JsonArray(found.drop((page - 1) * per).take(per)))
         }.toString())
+    }
+
+    /** git بمتغيرات بيئة ([env]) ومدخل ([input]). */
+    private fun gitWith(dir: File, env: Map<String, String>, input: ByteArray?, vararg args: String): Pair<Int, String> {
+        val pb = ProcessBuilder(listOf("git", "-C", dir.absolutePath) + args)
+        pb.environment().keys.filter { it.startsWith("GIT_") }.forEach { pb.environment().remove(it) }
+        pb.environment().putAll(env)
+        pb.redirectError(ProcessBuilder.Redirect.DISCARD)
+        val process = pb.start()
+        process.outputStream.use { out -> input?.let(out::write) }
+        val out = process.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+        return process.waitFor() to out
     }
 
     private fun git(dir: File, vararg args: String): Pair<Int, String> {
@@ -1019,6 +1167,11 @@ class FakeGitHub(
         private val INSTALLATION_REPOS = Regex("""^/user/installations/(\d+)/repositories$""")
         const val APP_SLUG = "fake-app"
         private val REPO_API = Regex("""^/repos/([^/]+/[^/]+)/(.+)$""")
+        private val REPO_ROOT = Regex("""^/repos/([^/]+/[^/]+)$""")
+        private val HEAD_REF = Regex("""^git/refs?/heads/(.+)$""")
+        private val GIT_COMMIT = Regex("""^git/commits/([0-9a-f]{40})$""")
+        private val CONTENTS = Regex("""^contents/(.+)$""")
+        private val BRANCH = Regex("""^branches/(.+)$""")
         private val PULL_COMMENTS = Regex("""^pulls/(\d+)/comments$""")
         private val PULL = Regex("""^pulls/(\d+)$""")
         private val ISSUE = Regex("""^issues/(\d+)$""")

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.SdStorage
+import androidx.compose.material.icons.outlined.CloudUpload
 import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.DropdownMenu
@@ -146,6 +147,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
     // الملفات المحلية على رأس الفرع وحده، لا في commit قديم ولا في مقارنة
     val showLocal = loc.rev == null && !loc.mark
     val localChanges by vm.localChanges.collectAsStateWithLifecycle()
+    val localAll = remember(repo.id, localChanges) { vm.localPaths(repo.id) }
     val pickLocal = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         vm.addLocalFiles(repo.id, loc.path, uris)
     }
@@ -368,6 +370,13 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 onBranch = if (loc.rev == null) ({ branchDialog = true }) else null,
                 onAddLocal = if (showLocal) ({ pickLocal.launch(arrayOf("*/*")) }) else null,
                 onStorage = { storageDialog = true },
+                // ما في المجلد المفتوح وتحته مختار أولاً، وإلا كل الملفات المحلية (P4.55)
+                onSendLocal = localAll.takeIf { showLocal && loc.rev == null && it.isNotEmpty() && vm.canUpload(repo.id) }?.let { all ->
+                    {
+                        val here = all.filter { loc.path.isEmpty() || it.startsWith(loc.path + "/") }
+                        vm.askUpload(repo.id, here.ifEmpty { all })
+                    }
+                },
                 github = if (vm.onGitHub(repo)) GitHubEntry(
                     onIssues = { vm.navigate(Location.Issues(repo.id)) },
                     onPulls = { vm.navigate(Location.Issues(repo.id, pulls = true)) },
@@ -851,6 +860,8 @@ private fun RepoMenu(
     onBranch: (() -> Unit)?,
     onAddLocal: (() -> Unit)?,
     onStorage: () -> Unit,
+    /** إرسال الملفات المحلية إلى المستودع على GitHub (P4.55)، أو null. */
+    onSendLocal: (() -> Unit)? = null,
     github: GitHubEntry? = null,
     /** اسم موقع المستودع على الزر («فتح على GitLab»)، أو null لمستودع بلا موقع. */
     site: String? = null,
@@ -906,6 +917,13 @@ private fun RepoMenu(
                     text = { Text(stringResource(R.string.add_local_files)) },
                     leadingIcon = { Icon(Icons.Outlined.UploadFile, null) },
                     onClick = { open = false; onAddLocal() },
+                )
+            }
+            if (onSendLocal != null) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.send_local_to_github)) },
+                    leadingIcon = { Icon(Icons.Outlined.CloudUpload, null) },
+                    onClick = { open = false; onSendLocal() },
                 )
             }
             DropdownMenuItem(

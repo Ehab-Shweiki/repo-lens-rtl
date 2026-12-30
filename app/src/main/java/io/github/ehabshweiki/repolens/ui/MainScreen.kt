@@ -126,6 +126,10 @@ fun MainScreen(vm: AppViewModel, pool: WebViewPool) {
     val chooseFor by vm.chooseAccountFor.collectAsStateWithLifecycle()
     RepoAccountRequest(vm, chooseFor, state.repos, state.accounts)
 
+    // إرسال ملفات محلية إلى المستودع على GitHub، من أي شاشة طُلب (P4.55)
+    val uploadAsk by vm.uploadAsk.collectAsStateWithLifecycle()
+    uploadAsk?.let { UploadDialog(vm, it) }
+
     if (showTabs) {
         TabSwitcher(
             state = state,

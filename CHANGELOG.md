@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.55 Add files to the repository on GitHub
+
+- **Local files go to the repository on GitHub, as a pull request or a commit**, in one commit for all the files
+  chosen. Right after adding files the app offers *On this device only*, a pull request (the default; the local
+  copies stay) or a commit on the branch (then the copy refreshes and the local copies now in the branch are
+  removed); later from the folder's ⋮ and a local file's ⋮, and on Windows from the cloud button and the
+  right-click menu. What GitHub does not allow is greyed out with its reason; a file changed on GitHub since
+  the last refresh is never written over. The GitHub App needs **Contents: Read and write**
+  ([repo-upload.md](docs/repo-upload.md)).
+
 ### P4.54 The phone's top bar never runs into Back
 
 - **On a narrow phone the top bar's buttons no longer run over Back** (reported on the home screen, over the
