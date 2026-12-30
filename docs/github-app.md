@@ -56,6 +56,22 @@ asks the owner of every installation to accept the new permission (Settings -> A
 comments and notes work as before. If it is still refused after accepting, remove the account in the app
 and sign in again. A user writes only where GitHub already lets them write: the app never widens that.
 
+## A pull request from a fork, and a gist (P4.56)
+
+The app asks for **no new permission** for these ([repo-upload.md](repo-upload.md)):
+
+- **The fork.** Forking through GitHub's API needs *Administration: write*, which the app does not ask for:
+  it would let the app change or delete repositories. When the account has no fork, the app opens GitHub's
+  fork page; fork there once. The app then writes the branch in the fork with **Contents: Read and write**,
+  so the GitHub App must be installed on the fork too: on *All repositories*, a new fork is included by
+  itself; on *Only select repositories*, add the fork (GitHub -> Settings -> Applications -> the app ->
+  Configure).
+- **The pull request.** A GitHub App opens pull requests only in repositories it is installed on, so in
+  someone else's repository GitHub usually refuses it. The app then shows GitHub's comparison page, where the
+  pull request opens on the site with one click.
+- **The gist.** Sending local files to a gist uses **Gists: Read and write**, as notes do
+  ([above](#adding-the-gists-permission-to-an-existing-github-app-p452)).
+
 ## What a user does
 
 1. *Add repository* (or Settings -> GitHub account) -> **Sign in with GitHub**. The app
@@ -77,7 +93,9 @@ To take a repository away, or add one: GitHub -> Settings -> Applications ->
 
 - Read the contents of the installed repositories, read and write pull request
   comments and issues there. With the Gists permission, also create, update and delete the
-  user's gists ([notes through GitHub](notes-sync.md)). Nothing else, and no other repository.
+  user's gists ([notes through GitHub](notes-sync.md), and [local files sent to a gist](repo-upload.md)).
+  With Contents: Read and write, add files by a branch and a commit there, or in the user's fork when it is
+  installed on it (P4.55, P4.56). Nothing else, and no other repository.
 - The token lasts 8 hours and is renewed by the app; a sign-in not used for six months
   ends. *Sign out* deletes it from the device.
 - An organisation's owner may have to approve the installation.

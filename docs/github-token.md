@@ -25,7 +25,13 @@ Fine-grained tokens -> Generate new token
 | Pull requests | Read and write | finding the branch's pull request, reading its review comments, writing them and replying |
 | Issues | Read and write | creating an issue from selected lines |
 | Metadata | Read-only | added by GitHub automatically |
-| Gists (under **Account permissions**) | Read and write | [notes through GitHub](notes-sync.md): syncing notes between your devices and sharing a repository's notes (P4.52) |
+| Gists (under **Account permissions**) | Read and write | [notes through GitHub](notes-sync.md): syncing notes between your devices and sharing a repository's notes (P4.52); [sending local files to a gist](repo-upload.md) (P4.56) |
+
+**A pull request from a fork (P4.56).** A fine-grained token cannot fork for the app (that needs
+*Administration: write* on a repository it does not own), and usually cannot open a pull request in someone
+else's repository. So: fork once on GitHub's page (the app opens it), give the token the fork (*All
+repositories*, or add it) with **Contents: Read and write**, send, and open the pull request from GitHub's
+comparison page, which the app shows. A classic token does the whole way in the app.
 
 Reading private repositories needs **Contents** only; add the other two when you want
 to comment. When a permission is missing the app does not guess: the comment stays on
@@ -35,8 +41,10 @@ without *Pull requests* can still send every comment with *Send as an issue*.
 ## Classic token
 
 Settings -> Developer settings -> Personal access tokens -> Tokens (classic), with the
-scope **`repo`**, and **`gist`** for [notes through GitHub](notes-sync.md). `repo` covers everything above
-for every repository you can reach, which is more than the app needs.
+scope **`repo`**, and **`gist`** for [notes through GitHub](notes-sync.md) and for sending local files to a
+gist. `repo` covers everything above for every repository you can reach, which is more than the app needs;
+it also lets the app fork a repository and open a pull request from the fork (P4.56). For public repositories
+only, **`public_repo`** is enough for that.
 
 ## In the app
 

@@ -184,11 +184,12 @@ class RepoUploadTest {
         assertTrue(refused!!.message!!, "Protected branch" in refused.message!!)
         fake.protectedBranches.clear()
 
-        // لا كتابة في المستودع: لا وجهة على GitHub
+        // لا كتابة في المستودع: لا فرع فيه ولا commit، والمقترح طلب سحب من نسخة متفرعة (P4.56)
         fake.readOnly[token] = setOf("team/handbook")
         val reader = upload().options(remote, "main")
-        assertEquals(UploadOptions(canPush = false, branchProtected = false), reader)
-        assertNull(reader.suggested)
+        assertEquals(UploadOptions(canPush = false, branchProtected = false, login = "octo"), reader)
+        assertFalse(reader.pullRequest || reader.commit)
+        assertEquals(UploadMode.FORK_PULL_REQUEST, reader.suggested)
         fake.readOnly.clear()
 
         // الدخول بلا صلاحية Contents للكتابة: GitHub يسمّي الصلاحية

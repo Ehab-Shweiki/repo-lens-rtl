@@ -23,6 +23,7 @@ import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -64,6 +65,8 @@ class FakeGitHub(
         val state: String = "open",
         val merged: Boolean = false,
         val login: String = "ana",
+        /** مستودع الفرع [head] إن كان نسخة متفرعة (P4.56)، أو null: [repo] نفسه. */
+        val headRepo: String? = null,
     )
 
     /** ما أنشأه التطبيق: review أو commit أو issue، مع ما أُرسل فيه. */
@@ -82,6 +85,16 @@ class FakeGitHub(
 
     /** فروع محمية لا تُحرَّك مباشرة: owner/name:branch (P4.55). */
     val protectedBranches: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** النسخ المتفرعة: owner/name للنسخة → owner/name لأصلها (P4.56). */
+    val forks = ConcurrentHashMap<String, String>()
+
+    /** رموز لا ينشئ بها GitHub نسخة متفرعة: رمز دقيق أو تطبيق بلا Administration: write (P4.56). */
+    val forkRefused: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
+    /** كم محتوى يُرفض في نسخة أُنشئت للتو قبل أن تجهز (P4.56): GitHub ينشئها في الخلفية. */
+    @Volatile var forkReadyAfter = 0
+    private val notReady = ConcurrentHashMap<String, AtomicInteger>()
 
     /** مستودعات أُطفئت فيها الـ Issues. */
     val issuesDisabled: MutableSet<String> = ConcurrentHashMap.newKeySet()
@@ -225,7 +238,29 @@ class FakeGitHub(
             put("description", description)
             put("default_branch", branch.ifEmpty { "main" })
             if (pushed.isNotEmpty()) put("pushed_at", java.time.OffsetDateTime.parse(pushed).toInstant().toString())
+            // نسخة متفرعة: أصلها المباشر (parent)، وأول الشبكة (source)
+            put("fork", forks.containsKey(repo))
+            forks[repo]?.let { parent ->
+                var source = parent
+                while (true) source = forks[source] ?: break
+                for ((key, value) in listOf("parent" to parent, "source" to source)) {
+                    putJsonObject(key) {
+                        put("full_name", value)
+                        put("html_url", "http://$host/$value")
+                        putJsonObject("owner") { put("login", value.substringBefore('/')) }
+                    }
+                }
+            }
         }
+    }
+
+    /** اسم لنسخة [login] من [repo]: اسم المستودع، أو «-1» و«-2» إن أخذه مستودع آخر في حسابه، كما في GitHub. */
+    private fun forkName(login: String, repo: String): String {
+        val name = repo.substringAfter('/')
+        var candidate = "$login/$name"
+        var n = 0
+        while (File(reposRoot, "$candidate.git").exists()) candidate = "$login/$name-${++n}"
+        return candidate
     }
 
     /** أماكن التثبيت لمستخدم: واحد لكل مالك من مالكي المستودعات المختارة، بمعرّف ثابت. */
@@ -865,6 +900,28 @@ class FakeGitHub(
                 }.toString(),
             )
         }
+        // ───────── النسخ المتفرعة (P4.56): نسخة bare تشارك الأصل كائناته، كشبكة النسخ في GitHub ─────────
+        if (method == "POST" && rest == "forks") {
+            if (token in forkRefused) {
+                ex.responseHeaders.add("X-Accepted-GitHub-Permissions", "administration=write; contents=read")
+                return ex.reply(403, """{"message":"Resource not accessible by personal access token","documentation_url":"https://docs.github.com/rest"}""")
+            }
+            val host = ex.requestHeaders.getFirst("Host")
+            // نسخته الموجودة تُعاد كما هي
+            val existing = forks.entries.firstOrNull { it.value == repo && it.key.substringBefore('/') == user.login }?.key
+            val name = existing ?: forkName(user.login, repo).also { name ->
+                val target = File(reposRoot, "$name.git")
+                if (git(dir, "clone", "--bare", "--shared", "--quiet", dir.absolutePath, target.absolutePath).first != 0) return ex.reply(500, """{"message":"fork failed"}""")
+                forks[name] = repo
+                if (repo in privateRepos) privateRepos += name
+                if (forkReadyAfter > 0) notReady[name] = AtomicInteger(forkReadyAfter)
+            }
+            return ex.reply(202, JsonObject(repoJson(name, host) + ("permissions" to buildJsonObject { put("admin", true); put("push", true); put("pull", true) })).toString())
+        }
+        if (method == "GET" && rest == "forks") {
+            val host = ex.requestHeaders.getFirst("Host")
+            return ex.reply(200, JsonArray(paged(ex, forks.filterValues { it == repo }.keys.sorted().map { repoJson(it, host) })).toString())
+        }
         // ───────── Git Data API (P4.55): على المستودع نفسه بـ git، فيُرى ما أُرسل باستنساخه وتحديثه ─────────
         /** الكتابة في المستودع: بلا push يجيب GitHub 404، وبلا صلاحية Contents للكتابة 403 بالصلاحية المطلوبة. */
         fun writable(): Boolean {
@@ -910,6 +967,8 @@ class FakeGitHub(
         }
         if (method == "POST" && rest == "git/blobs") {
             if (!writable()) return
+            // نسخة لم تجهز بعد
+            if ((notReady[repo]?.getAndDecrement() ?: 0) > 0) return ex.reply(409, """{"message":"Git Repository is empty.","documentation_url":"https://docs.github.com/rest"}""")
             val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
             if (sent.text("encoding") != "base64") return invalid("Blob", "encoding", "base64 only here")
             val bytes = java.util.Base64.getDecoder().decode(sent.text("content").orEmpty())
@@ -976,14 +1035,21 @@ class FakeGitHub(
         }
         if (method == "POST" && rest == "pulls") {
             if (!allowed("pull_requests", "write")) return
-            if (repo in readOnly[token].orEmpty()) return ex.reply(404, NOT_FOUND)
             val sent = body() ?: return ex.reply(400, """{"message":"Problems parsing JSON"}""")
-            val head = sent.text("head").orEmpty()
+            val wanted = sent.text("head").orEmpty()
+            // «owner:branch» من نسخة متفرعة (P4.56): يكفيه أن يقرأ المستودع، كما في GitHub
+            val headRepo = wanted.substringBefore(':', "").takeIf { it.isNotEmpty() && it != repo.substringBefore('/') }?.let { owner ->
+                forks.entries.firstOrNull { it.value == repo && it.key.substringBefore('/') == owner }?.key
+                    ?: return invalid("PullRequest", "head", "head is invalid")
+            }
+            if (headRepo == null && repo in readOnly[token].orEmpty()) return ex.reply(404, NOT_FOUND)
+            val head = wanted.substringAfter(':')
             val base = sent.text("base").orEmpty()
-            if (revParse("refs/heads/$head") == null) return invalid("PullRequest", "head", "head is invalid")
+            val headDir = headRepo?.let { File(reposRoot, "$it.git") } ?: dir
+            if (git(headDir, "rev-parse", "--verify", "-q", "refs/heads/$head").first != 0) return invalid("PullRequest", "head", "head is invalid")
             if (revParse("refs/heads/$base") == null) return invalid("PullRequest", "base", "base is invalid")
             val number = (pulls.filter { it.repo == repo }.maxOfOrNull { it.number } ?: 0) + 1
-            pulls += Pull(repo, number, head, base, sent.text("body").orEmpty(), sent.text("title").orEmpty(), login = user.login)
+            pulls += Pull(repo, number, head, base, sent.text("body").orEmpty(), sent.text("title").orEmpty(), login = user.login, headRepo = headRepo)
             return created("pull", sent, "$web/pull/$number", number)
         }
         when ("$method $rest") {
@@ -1028,8 +1094,9 @@ class FakeGitHub(
         putJsonObject("user") { put("login", p.login) }
         put("comments", issueComments.count { it.text("_repo") == p.repo && it.text("_issue") == "${p.number}" })
         putJsonObject("head") {
-            put("ref", p.head); put("sha", git(dir, "rev-parse", p.head).second.trim())
-            putJsonObject("repo") { put("full_name", p.repo) }
+            val headDir = p.headRepo?.let { File(reposRoot, "$it.git") } ?: dir
+            put("ref", p.head); put("sha", git(headDir, "rev-parse", p.head).second.trim())
+            putJsonObject("repo") { put("full_name", p.headRepo ?: p.repo) }
         }
         putJsonObject("base") {
             put("ref", p.base); put("sha", git(dir, "rev-parse", p.base).second.trim())

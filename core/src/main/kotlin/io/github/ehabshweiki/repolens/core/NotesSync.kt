@@ -561,5 +561,8 @@ class JsonFile<T>(private val file: File, private val serializer: KSerializer<T>
     companion object {
         fun syncState(file: File) = JsonFile(file, NotesSyncState.serializer()) { NotesSyncState() }
         fun shared(file: File) = JsonFile(file, ListSerializer(SharedNotes.serializer())) { emptyList() }
+
+        /** أين أُرسلت ملفات كل مستودع المحلية إلى gist (P4.56). */
+        fun gistTargets(file: File) = JsonFile(file, ListSerializer(GistTarget.serializer())) { emptyList() }
     }
 }

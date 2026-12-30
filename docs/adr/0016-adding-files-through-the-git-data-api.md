@@ -2,7 +2,8 @@
 
 # ADR-0016 - Files are added to a repository with one commit through GitHub's Git Data API: a pull request by default, a direct commit when allowed
 
-Status: accepted (2026-12-30, with [P4.55](../roadmap/phase-4-polish.md#p455)).
+Status: accepted (2026-12-30, with [P4.55](../roadmap/phase-4-polish.md#p455)). The fork and the gist it
+left out: [ADR-0017](0017-fork-pull-requests-and-a-gist-per-repository.md) (P4.56).
 
 The owner asked how files added to a repository could go further than the device: kept locally, put in an
 outside container on GitHub, sent as a pull request to the same repository, or committed to it. They then
@@ -45,7 +46,8 @@ saved into a repository the same way. Five constraints applied:
 - The app's GitHub App asks for one more permission. Owners of installations accept it once; until then
   only sending is refused.
 - Not covered yet: a pull request from a fork (no push rights), GitLab and Gitea, and the gist "container"
-  the owner also named. Each can reuse `UploadNames` and the dialog.
+  the owner also named. Each can reuse `UploadNames` and the dialog. The fork and the gist came with
+  [ADR-0017](0017-fork-pull-requests-and-a-gist-per-repository.md).
 - The fake GitHub in the tests writes into a real git repository through `git hash-object`, `update-index`,
   `commit-tree` and `update-ref`, so each test reads back what was sent with a clone and a fetch.
 

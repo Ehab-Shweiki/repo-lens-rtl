@@ -143,8 +143,14 @@ data class Gist(
     val updatedAt: Long?,
 )
 
-/** ما للمستخدم في مستودع (P4.55): الكتابة فيه، وفرعه الافتراضي. */
-data class RepoAccess(val canPush: Boolean, val defaultBranch: String? = null)
+/** ما للمستخدم في مستودع (P4.55): الكتابة فيه، وفرعه الافتراضي، وصفحته على GitHub. */
+data class RepoAccess(val canPush: Boolean, val defaultBranch: String? = null, val webUrl: String? = null)
+
+/** نسخة متفرعة (fork) من مستودع في حساب المستخدم (P4.56): مكانها، وهل يكتب فيها الدخول. */
+data class ForkInfo(val repo: RemoteIdentity, val canPush: Boolean, val webUrl: String? = null)
+
+/** gist كما يعيده GitHub بعد إنشائه أو تعديله (P4.56): بلا نصوص ملفاته، فلا يرفضه ملف كبير فيه. */
+data class GistRef(val id: String, val owner: String?, val url: String, val public: Boolean, val files: Set<String>)
 
 /** gist في قائمة المستخدم: أسماء ملفاته بلا نصوصها. */
 data class GistSummary(val id: String, val description: String?, val files: Set<String>, val url: String)
@@ -642,7 +648,51 @@ class GitHubApi(
     fun access(repo: RemoteIdentity): RepoAccess {
         val o = call("GET", repo.apiPath).json() as? JsonObject ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a repository")
         val push = ((o["permissions"] as? JsonObject)?.get("push") as? JsonPrimitive)?.contentOrNull == "true"
-        return RepoAccess(canPush = push, defaultBranch = o.string("default_branch"))
+        return RepoAccess(canPush = push, defaultBranch = o.string("default_branch"), webUrl = o.string("html_url"))
+    }
+
+    // ───────── طلب سحب من نسخة متفرعة (P4.56): لمن لا يكتب في المستودع ─────────
+
+    /**
+     * نسخة [login] المتفرعة من [repo]، أو null إن لم تكن له. تُطلب أولاً باسم المستودع نفسه في حسابه، ثم في
+     * قائمة نسخ [repo] (نسخة سُمّيت باسم آخر). نسخة من نسخة في الشبكة نفسها تصلح كذلك: منها يُفتح طلب السحب.
+     */
+    fun forkOf(repo: RemoteIdentity, login: String): ForkInfo? {
+        val direct = try {
+            call("GET", RemoteIdentity(repo.host, login, repo.name).apiPath).json() as? JsonObject
+        } catch (e: GitHubException) {
+            if (e.kind != GitHubErrorKind.NOT_FOUND) throw e
+            null
+        }
+        direct?.let { o -> if (forkFrom(o, repo)) return forkInfo(o, repo.host) }
+        // القائمة لا تحمل الأصل، فكل ما فيها نسخة من [repo] نفسه
+        return pages("${repo.apiPath}/forks?sort=newest")
+            .firstOrNull { (it["owner"] as? JsonObject)?.string("login").equals(login, ignoreCase = true) }
+            ?.let { forkInfo(it, repo.host) }
+    }
+
+    /**
+     * ينشئ نسخة متفرعة من [repo] في حساب صاحب الدخول، أو يعيد نسخته الموجودة. ينشئها GitHub في الخلفية: قد لا
+     * تُكتب ملفاتها إلا بعد قليل. يرفضه GitHub لرمز دقيق أو تطبيق بلا صلاحية Administration: write.
+     */
+    fun createFork(repo: RemoteIdentity): ForkInfo {
+        val o = call("POST", "${repo.apiPath}/forks", buildJsonObject { put("default_branch_only", false) }).json() as? JsonObject
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a repository")
+        return forkInfo(o, repo.host)
+    }
+
+    private fun forkFrom(o: JsonObject, upstream: RemoteIdentity): Boolean {
+        if ((o["fork"] as? JsonPrimitive)?.contentOrNull != "true") return false
+        val wanted = "${upstream.owner}/${upstream.name}"
+        return listOf("parent", "source").any { (o[it] as? JsonObject)?.string("full_name").equals(wanted, ignoreCase = true) }
+    }
+
+    private fun forkInfo(o: JsonObject, host: String): ForkInfo {
+        val full = o.string("full_name")?.takeIf { it.count { c -> c == '/' } == 1 }
+            ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a repository")
+        // نسخة المستخدم يكتب فيها ما لم يقل GitHub غير ذلك (القائمة لا تحمل الصلاحيات دائماً)
+        val push = ((o["permissions"] as? JsonObject)?.get("push") as? JsonPrimitive)?.contentOrNull != "false"
+        return ForkInfo(RemoteIdentity(host, full.substringBefore('/'), full.substringAfter('/')), push, o.string("html_url"))
     }
 
     /** هل الفرع محمي (قد يرفض GitHub تحريكه مباشرة)؟ */
@@ -730,13 +780,17 @@ class GitHubApi(
         call("POST", "${repo.apiPath}/git/refs", payload)
     }
 
-    /** Pull Request من الفرع [head] إلى [base] في المستودع نفسه. */
-    fun createPull(repo: RemoteIdentity, title: String, head: String, base: String, body: String): Posted {
+    /**
+     * Pull Request من الفرع [head] إلى [base]: في المستودع نفسه، أو «owner:branch» من نسخة متفرعة (P4.56)، ومعه
+     * [maintainerCanModify] ليعدّل أصحاب المستودع الفرع قبل الدمج.
+     */
+    fun createPull(repo: RemoteIdentity, title: String, head: String, base: String, body: String, maintainerCanModify: Boolean? = null): Posted {
         val payload = buildJsonObject {
             put("title", title)
             put("head", head)
             put("base", base)
             put("body", body)
+            maintainerCanModify?.let { put("maintainer_can_modify", it) }
         }
         val res = call("POST", "${repo.apiPath}/pulls", payload)
         return posted(res, (res.json() as? JsonObject)?.int("number"))
@@ -784,6 +838,25 @@ class GitHubApi(
 
     fun deleteGist(id: String) {
         call("DELETE", "/gists/${gistId(id)}")
+    }
+
+    /**
+     * يضع [files] (اسم → نص) في gist (P4.56): جديد إن كان [id] null ([public] له وحده)، وإلا يعدّل الموجود فيبقى
+     * ما لم يُذكر من ملفاته كما هو. الجواب يُقرأ بلا نصوص الملفات.
+     */
+    fun saveGist(id: String?, description: String?, files: Map<String, String>, public: Boolean = false): GistRef {
+        val payload = buildJsonObject {
+            description?.let { put("description", it) }
+            if (id == null) put("public", public)
+            put("files", buildJsonObject { files.forEach { (name, text) -> put(name, buildJsonObject { put("content", text) }) } })
+        }
+        val res = if (id == null) call("POST", "/gists", payload) else call("PATCH", "/gists/${gistId(id)}", payload)
+        val o = res.json() as? JsonObject
+        val got = o?.string("id") ?: throw GitHubException(GitHubErrorKind.INVALID, "GitHub's answer is not a gist", res.status)
+        return GistRef(
+            got, (o["owner"] as? JsonObject)?.string("login"), o.string("html_url").orEmpty(),
+            (o["public"] as? JsonPrimitive)?.contentOrNull == "true", (o["files"] as? JsonObject)?.keys.orEmpty(),
+        )
     }
 
     private fun gistId(id: String): String {

@@ -6,6 +6,18 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.56 A pull request from a fork, and files sent to a gist
+
+- **A pull request from a fork**: when the account may not write in the repository, local files go to a new
+  branch in its fork (found or made), on top of the repository's current branch, and a pull request opens from
+  it. If GitHub refuses the fork or the pull request for this sign-in, the app opens GitHub's fork page or its
+  comparison page, where they are done in one click; no new permission is asked
+  ([repo-upload.md](docs/repo-upload.md#a-pull-request-from-a-fork-p456)).
+- **Local files sent to a gist**: one gist of the account per repository holds its local text files, without a
+  commit; secret by default (public if chosen the first time), updated by each later send, its link shown with
+  *Copy link*. Files that are not text are greyed out with the reason
+  ([repo-upload.md](docs/repo-upload.md#a-gist-p456)). Android and Windows.
+
 ## [0.3.5] - 2026-12-30
 
 Published by the release workflow when the commit that raised `versionName` reached the

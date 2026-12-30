@@ -101,6 +101,9 @@ class LocalFiles(val root: File) {
 
     fun isDir(path: String): Boolean = fileOf(path)?.isDirectory == true
 
+    /** حجم الملف [path] بالبايت، أو -1 إن لم يكن ملفاً. */
+    fun length(path: String): Long = if (isFile(path)) fileOf(path)?.length() ?: -1 else -1
+
     /** ما في المجلد [dir] مباشرة، بالاسم. */
     fun list(dir: String): List<LocalEntry> {
         val d = normalize(dir) ?: return emptyList()

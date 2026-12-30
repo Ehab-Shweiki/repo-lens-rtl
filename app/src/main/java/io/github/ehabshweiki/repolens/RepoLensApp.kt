@@ -10,6 +10,7 @@ import io.github.ehabshweiki.repolens.core.GitHubEndpoints
 import io.github.ehabshweiki.repolens.core.JsonFile
 import io.github.ehabshweiki.repolens.core.LegacyAccount
 import io.github.ehabshweiki.repolens.core.NotesSyncState
+import io.github.ehabshweiki.repolens.core.GistTarget
 import io.github.ehabshweiki.repolens.core.SharedNotes
 import io.github.ehabshweiki.repolens.core.RemoteCommentStore
 import io.github.ehabshweiki.repolens.core.RepoStorage
@@ -36,6 +37,10 @@ class RepoLensApp : Application() {
     lateinit var notesSync: JsonFile<NotesSyncState>
         private set
     lateinit var sharedNotes: JsonFile<List<SharedNotes>>
+        private set
+
+    /** أين أُرسلت ملفات كل مستودع المحلية إلى gist (P4.56). */
+    lateinit var gistTargets: JsonFile<List<GistTarget>>
         private set
 
     /** مفتاح المزامنة (من عبارة المرور) مشفَّراً بمفتاح في Android Keystore، كرموز الحسابات. */
@@ -85,5 +90,6 @@ class RepoLensApp : Application() {
         notes = NoteStore(File(filesDir, "notes.json"))
         notesSync = JsonFile.syncState(File(filesDir, "notes-sync.json"))
         sharedNotes = JsonFile.shared(File(filesDir, "shared-notes.json"))
+        gistTargets = JsonFile.gistTargets(File(filesDir, "gist-targets.json"))
     }
 }

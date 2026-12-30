@@ -73,6 +73,12 @@ import io.github.ehabshweiki.repolens.core.Note
 import io.github.ehabshweiki.repolens.core.NotePlace
 import io.github.ehabshweiki.repolens.core.NotePlacement
 import io.github.ehabshweiki.repolens.core.NotesSyncState
+import io.github.ehabshweiki.repolens.core.GistNames
+import io.github.ehabshweiki.repolens.core.GistTarget
+import io.github.ehabshweiki.repolens.core.GistTargets
+import io.github.ehabshweiki.repolens.core.GistUnfit
+import io.github.ehabshweiki.repolens.core.GistUpload
+import io.github.ehabshweiki.repolens.core.UploadFile
 import io.github.ehabshweiki.repolens.core.SharedNotes
 import io.github.ehabshweiki.repolens.core.NotesSync
 import io.github.ehabshweiki.repolens.core.NotesSharing
@@ -248,6 +254,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val sharedNotes: StateFlow<List<SharedNotes>> = _sharedNotes
     private val _notesSyncing = MutableStateFlow(false)
     val notesSyncing: StateFlow<Boolean> = _notesSyncing
+
+    /** الـ gist الذي تُرسل إليه ملفات كل مستودع المحلية (P4.56). */
+    private val _gistTargets = MutableStateFlow(docs.gistTargets.load())
     private val notesSyncLock = Mutex()
 
     /** الملاحظات كما كانت بعد آخر مزامنة: تغيّر الملاحظات بالمزامنة نفسها لا يطلب مزامنة أخرى. */
@@ -335,6 +344,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch(Dispatchers.IO) {
             _sharedNotes.drop(1).collect { docs.sharedNotes.save(it) }
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _gistTargets.drop(1).collect { docs.gistTargets.save(it) }
         }
         // المزامنة التلقائية: بعد فتح التطبيق بقليل، وبعد كل تغيير في الملاحظات بنصف دقيقة
         viewModelScope.launch {
@@ -1015,6 +1027,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _comments.update { list -> list.filterNot { it.repoId == id } }
         _notes.update { list -> list.filterNot { it.repoId == id } }
         _remote.update { it - id }
+        // الـ gist نفسه يبقى على GitHub؛ ما يُنسى هو أنه لهذا المستودع
+        _gistTargets.update { GistTargets.remove(it, id) }
         viewModelScope.launch(Dispatchers.IO) {
             repos.delete(entry)
             repos.register(_state.value.repos)
@@ -2083,6 +2097,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 UploadProblem.NOTHING_CHANGED -> str(R.string.upload_nothing_changed, branch)
                 UploadProblem.CHANGED_ON_SITE -> str(R.string.upload_changed_on_site, e.paths.joinToString("، ") { it.substringAfterLast('/') })
                 UploadProblem.BRANCH_REFUSED -> str(R.string.upload_branch_refused)
+                UploadProblem.FORK_REFUSED -> str(R.string.upload_fork_refused, refusal(e.cause))
+                UploadProblem.FORK_NOT_WRITABLE -> str(R.string.upload_fork_not_writable, forkName(e.url))
+                UploadProblem.FORK_NOT_READY -> str(R.string.upload_fork_not_ready, forkName(e.url))
+                UploadProblem.NOT_TEXT -> str(R.string.upload_not_text, e.paths.joinToString("، ") { it.substringAfterLast('/') })
             }
             // صلاحية أخرى غير Contents (فتح طلب السحب): تُسمّى كما طلبها GitHub
             github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission?.contains("contents") == false ->
@@ -2095,6 +2113,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             else -> str(R.string.error_generic, e.message ?: e.javaClass.simpleName)
         }
     }
+
+    /** ما طلبه GitHub حين رفض (الصلاحية إن سمّاها)، أو رسالته. */
+    private fun refusal(e: Throwable?): String = (e as? GitHubException)?.requiredPermission ?: e?.message ?: "?"
+
+    /** «owner/name» من صفحة مستودع على GitHub. */
+    private fun forkName(url: String?): String = url?.trimEnd('/')?.split('/')?.takeLast(2)?.joinToString("/").orEmpty()
 
     /**
      * يرسل الملفات المحلية [paths] إلى فرع المستودع بـ [mode] في commit واحد رسالته [text]. بعد الـ commit المباشر يُحدَّث
@@ -2126,12 +2150,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     // تغيّر الفرع على الموقع: التحديث يُري ما تغيّر قبل المحاولة مرة أخرى
                     (e as? UploadException)?.problem.let { it == UploadProblem.CHANGED_ON_SITE || it == UploadProblem.BRANCH_REFUSED } ->
                         message(uploadProblem(e, entry.branch), str(R.string.gh_refresh)) { fetch(repoId) }
+                    // لا نسخة متفرعة ولم ينشئها GitHub: تُنشأ من صفحته، ثم يُعاد الإرسال
+                    e is UploadException && e.problem == UploadProblem.FORK_REFUSED && e.url != null -> {
+                        val page = e.url!!
+                        message(uploadProblem(e, entry.branch), str(R.string.upload_fork_on_github)) { openUrl(page) }
+                    }
+                    e is UploadException && e.problem == UploadProblem.FORK_NOT_WRITABLE ->
+                        message(uploadProblem(e, entry.branch), str(R.string.github_account)) { openSettings(SettingsTab.ACCOUNT) }
                     else -> message(uploadProblem(e, entry.branch))
                 }
             }.onSuccess { done ->
                 val pull = done.pull
+                val fork = done.fork?.let { "${it.owner}/${it.name}" }
                 if (pull != null) {
-                    message(str(R.string.upload_pull_opened, pull.number ?: 0, entry.name), str(R.string.open)) { openUrl(pull.url) }
+                    val text = when {
+                        fork == null -> str(R.string.upload_pull_opened, pull.number ?: 0, entry.name)
+                        done.forkCreated -> str(R.string.upload_fork_created_pull, fork, pull.number ?: 0, entry.name)
+                        else -> str(R.string.upload_fork_pull_opened, pull.number ?: 0, entry.name, fork)
+                    }
+                    message(text, str(R.string.open)) { openUrl(pull.url) }
+                    return@onSuccess
+                }
+                // الفرع في النسخة، ولم يفتح GitHub طلب السحب لهذا الدخول: يُفتح من صفحة المقارنة
+                val compare = done.compareUrl
+                if (fork != null && compare != null) {
+                    message(str(R.string.upload_fork_pull_refused, done.branch, fork, refusal(done.pullRefused)), str(R.string.open)) { openUrl(compare) }
                     return@onSuccess
                 }
                 message(str(R.string.upload_committed, done.branch, done.commit.take(7)))
@@ -2144,6 +2187,60 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     if (removed.size < paths.size) message(str(R.string.upload_kept_local, paths.size - removed.size))
                     closeRemovedLocal(repoId, removed)
                 }
+            }
+        }
+    }
+
+    // ───── إرسال الملفات المحلية إلى gist خارج المستودع (P4.56) ─────
+
+    /** الـ gist الذي أُرسلت إليه ملفات [repoId] من قبل، أو null. */
+    fun gistTarget(repoId: String): GistTarget? = GistTargets.of(_gistTargets.value, repoId)
+
+    /** الوصف المقترح لـ gist [repoId]: وصفه السابق، أو «Local files of owner/name». */
+    fun gistDescription(repoId: String): String {
+        val entry = repoEntry(repoId)
+        val name = entry?.remote?.takeIf { it.isGitHub }?.let { "${it.owner}/${it.name}" } ?: entry?.name.orEmpty()
+        return gistTarget(repoId)?.description?.takeIf { it.isNotBlank() } ?: GistNames.description(name)
+    }
+
+    /** ما لا يُرسل من [paths] إلى gist، وسببه. */
+    suspend fun gistUnfit(repoId: String, paths: List<String>): Map<String, GistUnfit> = withContext(Dispatchers.IO) {
+        val local = repos.local(repoId) ?: return@withContext emptyMap()
+        GistNames.unfitLocal(local, paths)
+    }
+
+    /**
+     * يرسل الملفات المحلية [paths] إلى gist المستودع: ينشئه أول مرة (عاماً إن طُلب [public])، ويحدّثه بعدها. الملفات
+     * تبقى على الجهاز كما هي.
+     */
+    fun sendToGist(repoId: String, paths: List<String>, description: String, public: Boolean) {
+        val entry = repoEntry(repoId) ?: return
+        val local = repos.local(repoId) ?: return
+        if (paths.isEmpty() || repoId in _uploading.value) return
+        _uploadAsk.value = null
+        _uploading.update { it + repoId }
+        message(str(R.string.upload_sending, paths.size))
+        viewModelScope.launch {
+            val target = gistTarget(repoId)
+            val about = description.ifBlank { gistDescription(repoId) }
+            val result = withContext(Dispatchers.IO) {
+                val files = paths.distinct().mapNotNull { p -> local.read(p)?.let { UploadFile(p, it) } }
+                withGitHub(entry) { api -> GistUpload(api).send(repoId, target, about, files, public) }
+                    ?: Result.failure(IllegalStateException("no GitHub account"))
+            }
+            _uploading.update { it - repoId }
+            result.onFailure { e ->
+                val account = gitHubAccountOf(entry)
+                when {
+                    (e as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED && account != null -> signedOutBySite(account)
+                    (e as? GitHubException)?.kind == GitHubErrorKind.FORBIDDEN ->
+                        message(uploadProblem(e, entry.branch), str(R.string.github_account)) { openSettings(SettingsTab.ACCOUNT) }
+                    else -> message(uploadProblem(e, entry.branch))
+                }
+            }.onSuccess { done ->
+                _gistTargets.update { GistTargets.put(it, done.target) }
+                val text = if (done.replaced) str(R.string.upload_gist_replaced, done.sent.size) else str(R.string.upload_gist_sent, done.sent.size)
+                message(text, str(R.string.open)) { openUrl(done.target.url) }
             }
         }
     }

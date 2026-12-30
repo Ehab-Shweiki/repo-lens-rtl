@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2026-12-30 | records 0.3.5 | not changed | not changed | - | the release workflow green on `c610ecd`, the Windows job too; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, package `io.github.ehabshweiki.docsreader`, versionCode 9, versionName 0.3.5, label RepoLens RTL | - |
+| this commit | 2026-12-30 | P4.56 | 136 pass | 304 pass (12 new); desktop 79 pass (1 new) | not run (the emulator was not used) | MT-653 - MT-659 **not run** | [P4.56](2026-12-30-p4.56.md) |
+| `1c21fc4` | 2026-12-30 | records 0.3.5 | not changed | not changed | - | the release workflow green on `c610ecd`, the Windows job too; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, package `io.github.ehabshweiki.docsreader`, versionCode 9, versionName 0.3.5, label RepoLens RTL | - |
 | `c610ecd` | 2026-12-30 | release 0.3.5 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.5 --skip-tag` passes; CI green on every commit from `f214168` to `5cf2771`, the Windows `desktop` job too | - |
 | `5cf2771` | 2026-12-30 | P4.55 | 136 pass | 292 pass (8 new); desktop 78 pass (1 new) | not run (the emulator was not used) | MT-648 - MT-652 **not run** | [P4.55](2026-12-30-p4.55.md) |
 | `770b982` | 2026-12-29 | P4.54 | 136 pass | 284 pass (3 new); desktop 77 pass | not run (the emulator was not used) | MT-644 - MT-647 **not run** | [P4.54](2026-12-29-p4.54.md) |

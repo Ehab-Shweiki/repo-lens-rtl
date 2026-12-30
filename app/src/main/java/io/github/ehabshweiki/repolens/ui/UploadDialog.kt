@@ -36,17 +36,21 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.ehabshweiki.repolens.AppViewModel
 import io.github.ehabshweiki.repolens.R
+import io.github.ehabshweiki.repolens.core.GistUnfit
 import io.github.ehabshweiki.repolens.core.UploadMode
 import io.github.ehabshweiki.repolens.core.UploadNames
 import io.github.ehabshweiki.repolens.core.UploadOptions
 
-/** وجهة ما يُضاف: على الجهاز وحده (كما كان)، أو إلى GitHub بطلب سحب أو commit (P4.55). */
-private enum class Dest { LOCAL, PULL, COMMIT }
+/**
+ * وجهة ما يُضاف: على الجهاز وحده (كما كان)، أو إلى GitHub بطلب سحب أو commit (P4.55)، أو بطلب سحب من نسخة متفرعة
+ * لمن لا يكتب في المستودع، أو إلى gist خارجه (P4.56).
+ */
+private enum class Dest { LOCAL, PULL, COMMIT, FORK, GIST }
 
 /**
  * نافذة إرسال الملفات المحلية إلى المستودع على GitHub (P4.55): أي الملفات، وإلى أين (طلب سحب يراجَع، أو commit
  * على الفرع مباشرة)، ورسالة الـ commit. ما لا يسمح به GitHub للحساب يظهر معطّلاً وسببه تحته. بعد إضافة ملفات
- * للتو أول الخيارات أن تبقى على الجهاز وحده.
+ * للتو أول الخيارات أن تبقى على الجهاز وحده. لمن لا يكتب فيه: طلب سحب من نسخته المتفرعة؛ ولكلٍّ: gist (P4.56).
  */
 @Composable
 fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
@@ -61,17 +65,25 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
     var text by rememberSaveable(ask) { mutableStateOf("") }
     var edited by rememberSaveable(ask) { mutableStateOf(false) }
     var removeAfter by rememberSaveable(ask) { mutableStateOf(true) }
+    // الـ gist: هدفه السابق إن كان، ووصفه، وما لا يحمله من الملفات
+    val target = remember(ask) { vm.gistTarget(ask.repoId) }
+    var about by rememberSaveable(ask) { mutableStateOf(vm.gistDescription(ask.repoId)) }
+    var public by rememberSaveable(ask) { mutableStateOf(false) }
+    val unfit by produceState(emptyMap<String, GistUnfit>(), ask) { value = vm.gistUnfit(ask.repoId, all) }
     val allowed = options?.getOrNull()
     // الخيار المقترح حين يُعرف ما يُسمح به، ما لم يكن الملف قد أُضيف للتو
     LaunchedEffect(allowed) {
         if (allowed == null) return@LaunchedEffect
-        if (dest == Dest.PULL && !allowed.pullRequest || dest == Dest.COMMIT && !allowed.commit) {
+        if (dest == Dest.PULL && !allowed.pullRequest || dest == Dest.COMMIT && !allowed.commit || dest == Dest.FORK && !allowed.forkPullRequest) {
             dest = if (ask.added) Dest.LOCAL else when (allowed.suggested) {
                 UploadMode.COMMIT -> Dest.COMMIT
+                UploadMode.FORK_PULL_REQUEST -> Dest.FORK
                 else -> Dest.PULL
             }
         }
     }
+    // ما يُرسل إلى gist: النص وحده
+    val toGist = chosen.filter { it !in unfit }
     // الرسالة المقترحة تتبع الاختيار حتى يكتب المستخدم غيرها
     val message = if (edited) text else UploadNames.message(chosen.toList(), existing)
     AlertDialog(
@@ -84,12 +96,17 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
                     Column(Modifier.heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
                         all.forEach { p ->
                             val on = p in chosen
+                            // ما لا يحمله gist معطّل حين يكون هو الوجهة، وسببه بجانبه
+                            val why = unfit[p]?.takeIf { dest == Dest.GIST }
                             Row(
-                                Modifier.fillMaxWidth().clickable { if (on) chosen.remove(p) else chosen.add(p) },
+                                Modifier.fillMaxWidth().clickable(enabled = why == null) { if (on) chosen.remove(p) else chosen.add(p) },
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Checkbox(on, onCheckedChange = { if (on) chosen.remove(p) else chosen.add(p) })
-                                Text(p, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                Checkbox(on && why == null, onCheckedChange = { if (on) chosen.remove(p) else chosen.add(p) }, enabled = why == null)
+                                Column {
+                                    Text(p, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+                                    if (why != null) Text(unfitLabel(why), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -102,16 +119,29 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
                 if (ask.added) {
                     DestRow(dest == Dest.LOCAL, true, stringResource(R.string.upload_dest_local), stringResource(R.string.upload_dest_local_note)) { dest = Dest.LOCAL }
                 }
-                DestRow(
-                    dest == Dest.PULL, allowed?.pullRequest == true,
-                    stringResource(R.string.upload_dest_pull), stringResource(R.string.upload_dest_pull_note, branch),
-                ) { dest = Dest.PULL }
-                DestRow(
-                    dest == Dest.COMMIT, allowed?.commit == true,
-                    stringResource(R.string.upload_dest_commit, branch),
-                    if (allowed?.canPush == true && allowed.branchProtected) stringResource(R.string.upload_protected, branch)
-                    else stringResource(R.string.upload_dest_commit_note),
-                ) { dest = Dest.COMMIT }
+                val reader = allowed?.takeIf { !it.canPush }
+                if (reader == null) {
+                    DestRow(
+                        dest == Dest.PULL, allowed?.pullRequest == true,
+                        stringResource(R.string.upload_dest_pull), stringResource(R.string.upload_dest_pull_note, branch),
+                    ) { dest = Dest.PULL }
+                    DestRow(
+                        dest == Dest.COMMIT, allowed?.commit == true,
+                        stringResource(R.string.upload_dest_commit, branch),
+                        if (allowed?.canPush == true && allowed.branchProtected) stringResource(R.string.upload_protected, branch)
+                        else stringResource(R.string.upload_dest_commit_note),
+                    ) { dest = Dest.COMMIT }
+                } else {
+                    // لا يكتب في المستودع: الفرع في نسخته المتفرعة، ومنه طلب السحب
+                    val fork = reader.fork
+                    DestRow(
+                        dest == Dest.FORK, reader.forkPullRequest,
+                        stringResource(R.string.upload_dest_fork),
+                        if (fork != null) stringResource(R.string.upload_dest_fork_note, "${fork.owner}/${fork.name}", branch)
+                        else stringResource(R.string.upload_dest_fork_new_note, reader.login.orEmpty()),
+                    ) { dest = Dest.FORK }
+                }
+                DestRow(dest == Dest.GIST, true, stringResource(R.string.upload_dest_gist), stringResource(R.string.upload_dest_gist_note)) { dest = Dest.GIST }
                 // ما يقوله GitHub عن الحساب: يُسأل الآن، أو لا يكتب، أو تعذّر السؤال
                 val o = options
                 when {
@@ -121,15 +151,41 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
                         Text(stringResource(R.string.upload_checking), style = MaterialTheme.typography.bodySmall)
                     }
                     o.isFailure -> Note(stringResource(R.string.upload_options_failed, vm.uploadProblem(o.exceptionOrNull()!!, branch)), error = true)
-                    o.getOrNull()?.canPush == false -> Note(stringResource(R.string.upload_cannot_push), error = true)
+                    o.getOrNull()?.canPush == false -> Note(stringResource(R.string.upload_cannot_push))
                 }
-                if (dest != Dest.LOCAL) {
+                if (dest == Dest.PULL || dest == Dest.COMMIT || dest == Dest.FORK) {
                     OutlinedTextField(
                         message, { text = it; edited = true },
                         Modifier.fillMaxWidth().padding(top = 8.dp),
-                        label = { Text(stringResource(if (dest == Dest.PULL) R.string.upload_message_pull else R.string.upload_message)) },
+                        label = { Text(stringResource(if (dest == Dest.COMMIT) R.string.upload_message else R.string.upload_message_pull)) },
                         singleLine = false, maxLines = 3,
                     )
+                }
+                if (dest == Dest.GIST) {
+                    val left = chosen.size - toGist.size
+                    if (left > 0) Note(stringResource(R.string.upload_gist_skipped, left))
+                    if (all.size == 1 && unfit[all[0]] != null) Note(unfitLabel(unfit.getValue(all[0])), error = true)
+                    OutlinedTextField(
+                        about, { about = it },
+                        Modifier.fillMaxWidth().padding(top = 8.dp),
+                        label = { Text(stringResource(R.string.upload_gist_description)) },
+                        singleLine = true,
+                    )
+                    if (target == null) {
+                        Row(Modifier.fillMaxWidth().clickable { public = !public }.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(public, onCheckedChange = { public = it })
+                            Text(stringResource(R.string.upload_gist_public), style = MaterialTheme.typography.bodyMedium)
+                        }
+                        if (!public) Note(stringResource(R.string.upload_gist_secret_note))
+                    } else {
+                        // الـ gist نفسه يُحدَّث: رابطه، ويُنسخ
+                        Note(stringResource(R.string.upload_dest_gist_existing))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(target.url, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                            TextButton(onClick = { vm.copyToClipboard(target.url) }) { Text(stringResource(R.string.copy_link)) }
+                        }
+                        Note(stringResource(if (target.public) R.string.upload_gist_is_public else R.string.upload_gist_is_secret))
+                    }
                 }
                 if (dest == Dest.COMMIT) {
                     Row(Modifier.fillMaxWidth().clickable { removeAfter = !removeAfter }.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -141,7 +197,13 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
             }
         },
         confirmButton = {
-            val ready = dest == Dest.LOCAL || (chosen.isNotEmpty() && (if (dest == Dest.PULL) allowed?.pullRequest else allowed?.commit) == true)
+            val ready = when (dest) {
+                Dest.LOCAL -> true
+                Dest.PULL -> chosen.isNotEmpty() && allowed?.pullRequest == true
+                Dest.COMMIT -> chosen.isNotEmpty() && allowed?.commit == true
+                Dest.FORK -> chosen.isNotEmpty() && allowed?.forkPullRequest == true
+                Dest.GIST -> toGist.isNotEmpty()
+            }
             TextButton(
                 enabled = ready,
                 onClick = {
@@ -149,14 +211,17 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
                         Dest.LOCAL -> vm.dismissUpload()
                         Dest.PULL -> vm.sendLocalFiles(ask.repoId, chosen.toList(), UploadMode.PULL_REQUEST, message, removeAfter = false)
                         Dest.COMMIT -> vm.sendLocalFiles(ask.repoId, chosen.toList(), UploadMode.COMMIT, message, removeAfter)
+                        Dest.FORK -> vm.sendLocalFiles(ask.repoId, chosen.toList(), UploadMode.FORK_PULL_REQUEST, message, removeAfter = false)
+                        Dest.GIST -> vm.sendToGist(ask.repoId, toGist, about, public)
                     }
                 },
             ) {
                 Text(
                     when (dest) {
                         Dest.LOCAL -> stringResource(R.string.upload_done_local)
-                        Dest.PULL -> stringResource(R.string.upload_open_pull)
+                        Dest.PULL, Dest.FORK -> stringResource(R.string.upload_open_pull)
                         Dest.COMMIT -> stringResource(R.string.upload_commit_to, branch)
+                        Dest.GIST -> stringResource(R.string.upload_send_gist)
                     },
                 )
             }
@@ -166,6 +231,17 @@ fun UploadDialog(vm: AppViewModel, ask: AppViewModel.UploadAsk) {
         },
     )
 }
+
+/** لماذا لا يحمل gist الملف. */
+@Composable
+private fun unfitLabel(why: GistUnfit): String = stringResource(
+    when (why) {
+        GistUnfit.BINARY -> R.string.upload_unfit_binary
+        GistUnfit.EMPTY -> R.string.upload_unfit_empty
+        GistUnfit.TOO_LARGE -> R.string.upload_unfit_large
+        GistUnfit.NOT_UTF8 -> R.string.upload_unfit_utf8
+    },
+)
 
 @Composable
 private fun DestRow(selected: Boolean, enabled: Boolean, label: String, note: String, onClick: () -> Unit) {

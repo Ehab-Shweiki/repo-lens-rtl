@@ -8,6 +8,13 @@ import io.github.ehabshweiki.repolens.core.LocalUpload
 import io.github.ehabshweiki.repolens.core.RepoUpload
 import io.github.ehabshweiki.repolens.core.UploadException
 import io.github.ehabshweiki.repolens.core.UploadMode
+import io.github.ehabshweiki.repolens.core.GistNames
+import io.github.ehabshweiki.repolens.core.GistTarget
+import io.github.ehabshweiki.repolens.core.GistTargets
+import io.github.ehabshweiki.repolens.core.GistUnfit
+import io.github.ehabshweiki.repolens.core.GistUpload
+import io.github.ehabshweiki.repolens.core.JsonFile
+import io.github.ehabshweiki.repolens.core.UploadFile
 import io.github.ehabshweiki.repolens.core.UploadNames
 import io.github.ehabshweiki.repolens.core.UploadOptions
 import io.github.ehabshweiki.repolens.core.UploadProblem
@@ -172,6 +179,11 @@ data class LinkMenu(val x: Float, val y: Float, val title: String, val location:
  */
 class DesktopModel(val base: File) : ChromiumViewer.Host {
     private val store = StateStore(File(base, "state.json"))
+
+    /** الـ gist الذي تُرسل إليه ملفات كل مستودع المحلية (P4.56)، كما في أندرويد. */
+    private val gistStore: JsonFile<List<GistTarget>> = JsonFile.gistTargets(File(base, "gist-targets.json"))
+    var gistTargets: List<GistTarget> by mutableStateOf(gistStore.load())
+        private set
     var state by mutableStateOf(migrated(store.load()))
         private set
 
@@ -866,6 +878,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         // ملاحظاته وتعليقاته تُحذف معه، كما في أندرويد
         if (notes.any { it.repoId == id }) saveNotes(notes.filterNot { it.repoId == id })
         comments.forget(id)
+        // الـ gist نفسه يبقى على GitHub؛ ما يُنسى هو أنه لهذا المستودع
+        if (GistTargets.of(gistTargets, id) != null) {
+            gistTargets = GistTargets.remove(gistTargets, id)
+            gistStore.save(gistTargets)
+        }
         if (updateFiles?.repoId == id) updateFiles = null
         commits.forget(id)
         if (selectedId == id) {
@@ -1217,6 +1234,17 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                     tr("تغيّر على GitHub بعد آخر تحديث: $names. لم يُكتب فوقه شيء: حدّث المستودع لتراه أولاً.", "Changed on GitHub since the last refresh: $names. Nothing was written over it: refresh to see it first.")
                 }
                 UploadProblem.BRANCH_REFUSED -> tr("لم يحرّك GitHub الفرع: تحرّك في الأثناء، أو هو محمي. حدّث المستودع، أو افتح طلب سحب.", "GitHub did not move the branch: it moved meanwhile, or it is protected. Refresh, or open a pull request.")
+                UploadProblem.FORK_REFUSED -> refusal(e.cause).let {
+                    tr("لم ينشئ GitHub نسخة متفرعة لهذا الدخول (يطلب: $it). تُنشأ من صفحته على GitHub، ثم يُعاد الإرسال.", "GitHub did not create a fork for this sign-in (it asks for: $it). Fork it from its page on GitHub, then send again.")
+                }
+                UploadProblem.FORK_NOT_WRITABLE -> forkName(e.url).let {
+                    tr(
+                        "لا يكتب الحساب في نسخته المتفرعة $it. تطبيق GitHub: يُثبَّت عليها أيضاً (أو على كل المستودعات) بصلاحية Contents: Read and write. الرمز الدقيق: تُضاف إلى مستودعاته بالصلاحية نفسها. الرمز الكلاسيكي: نطاق repo أو public_repo.",
+                        "The account may not write in its fork $it. GitHub app: install it on the fork too (or on all repositories) with Contents: Read and write. Fine-grained token: add the fork to its repositories with the same permission. Classic token: the repo or public_repo scope.",
+                    )
+                }
+                UploadProblem.FORK_NOT_READY -> forkName(e.url).let { tr("النسخة المتفرعة الجديدة $it لم تجهز بعد: يُعاد الإرسال بعد دقيقة.", "The new fork $it is not ready yet: send again in a minute.") }
+                UploadProblem.NOT_TEXT -> e.paths.joinToString("، ") { it.substringAfterLast('/') }.let { tr("لا يحمل gist إلا النص: $it.", "A gist holds text only: $it.") }
             }
             // صلاحية أخرى غير Contents (فتح طلب السحب): تُسمّى كما طلبها GitHub
             github?.kind == GitHubErrorKind.FORBIDDEN && github.requiredPermission?.contains("contents") == false ->
@@ -1232,6 +1260,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             else -> e.message ?: e.javaClass.simpleName
         }
     }
+
+    /** ما طلبه GitHub حين رفض (الصلاحية إن سمّاها)، أو رسالته. */
+    private fun refusal(e: Throwable?): String = (e as? GitHubException)?.requiredPermission ?: e?.message ?: "?"
+
+    /** «owner/name» من صفحة مستودع على GitHub. */
+    private fun forkName(url: String?): String = url?.trimEnd('/')?.split('/')?.takeLast(2)?.joinToString("/").orEmpty()
 
     /**
      * يرسل الملفات المحلية [paths] إلى فرع المستودع بـ [mode] في commit واحد رسالته [text]، كما في أندرويد. بعد
@@ -1259,13 +1293,39 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                 (e as? GitHubException)?.kind == GitHubErrorKind.FORBIDDEN -> say(uploadProblem(e, entry.branch), tr("الحسابات", "Accounts")) { accountFor = repoId }
                 problem == UploadProblem.CHANGED_ON_SITE || problem == UploadProblem.BRANCH_REFUSED ->
                     say(uploadProblem(e, entry.branch), tr("تحديث", "Refresh")) { CoroutineScope(Dispatchers.Main).launch { if (selectedId == repoId) update() } }
+                // لا نسخة متفرعة ولم ينشئها GitHub: تُنشأ من صفحته، ثم يُعاد الإرسال
+                e is UploadException && problem == UploadProblem.FORK_REFUSED && e.url != null -> {
+                    val page = e.url!!
+                    say(uploadProblem(e, entry.branch), tr("إنشاؤها على GitHub", "Fork on GitHub")) { browse(page) }
+                }
+                problem == UploadProblem.FORK_NOT_WRITABLE -> say(uploadProblem(e, entry.branch), tr("الحسابات", "Accounts")) { accountFor = repoId }
                 else -> message = uploadProblem(e, entry.branch)
             }
             return
         }
         val pull = done.pull
+        val fork = done.fork?.let { "${it.owner}/${it.name}" }
         if (pull != null) {
-            say(tr("فُتح طلب السحب #${pull.number ?: 0} في ${entry.name}.", "Pull request #${pull.number ?: 0} opened in ${entry.name}."), tr("فتح", "Open")) { browse(pull.url) }
+            val n = pull.number ?: 0
+            val text = when {
+                fork == null -> tr("فُتح طلب السحب #$n في ${entry.name}.", "Pull request #$n opened in ${entry.name}.")
+                done.forkCreated -> tr("أُنشئت النسخة المتفرعة $fork، وفُتح منها طلب السحب #$n في ${entry.name}.", "Fork $fork created, and pull request #$n opened from it in ${entry.name}.")
+                else -> tr("فُتح طلب السحب #$n في ${entry.name} من النسخة المتفرعة $fork.", "Pull request #$n opened in ${entry.name} from the fork $fork.")
+            }
+            say(text, tr("فتح", "Open")) { browse(pull.url) }
+            return
+        }
+        // الفرع في النسخة، ولم يفتح GitHub طلب السحب لهذا الدخول: يُفتح من صفحة المقارنة
+        val compare = done.compareUrl
+        if (fork != null && compare != null) {
+            val why = refusal(done.pullRefused)
+            say(
+                tr(
+                    "الملفات على الفرع ${done.branch} في $fork، ولم يفتح GitHub طلب السحب لهذا الدخول ($why). تفتحه صفحة المقارنة هناك.",
+                    "The files are on the branch ${done.branch} in $fork, and GitHub did not open the pull request for this sign-in ($why). The comparison page opens it there.",
+                ),
+                tr("فتح", "Open"),
+            ) { browse(compare) }
             return
         }
         message = tr("أُضيف commit إلى ${done.branch}: ${done.commit.take(7)}. تُحدَّث النسخة…", "Committed to ${done.branch}: ${done.commit.take(7)}. Refreshing the copy…")
@@ -1290,6 +1350,55 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         }
         message = if (kept > 0) tr("أُضيف commit إلى ${done.branch}، وبقيت نسخ محلية تختلف عمّا في الفرع: $kept", "Committed to ${done.branch}; local copies kept, as they differ from the branch: $kept")
         else tr("أُضيف commit إلى ${done.branch}: ${done.commit.take(7)}.", "Committed to ${done.branch}: ${done.commit.take(7)}.")
+    }
+
+    // ───── إرسال الملفات المحلية إلى gist خارج المستودع (P4.56) ─────
+
+    /** الـ gist الذي أُرسلت إليه ملفات [repoId] من قبل، أو null. */
+    fun gistTarget(repoId: String): GistTarget? = GistTargets.of(gistTargets, repoId)
+
+    /** الوصف المقترح لـ gist [repoId]: وصفه السابق، أو «Local files of owner/name». */
+    fun gistDescription(repoId: String): String {
+        val entry = state.repo(repoId)
+        val name = entry?.remote?.takeIf { it.isGitHub }?.let { "${it.owner}/${it.name}" } ?: entry?.name.orEmpty()
+        return gistTarget(repoId)?.description?.takeIf { it.isNotBlank() } ?: GistNames.description(name)
+    }
+
+    /** ما لا يُرسل من [paths] إلى gist، وسببه. */
+    suspend fun gistUnfit(repoId: String, paths: List<String>): Map<String, GistUnfit> = withContext(Dispatchers.IO) {
+        localFiles(repoId)?.let { GistNames.unfitLocal(it, paths) }.orEmpty()
+    }
+
+    /** يرسل الملفات المحلية [paths] إلى gist المستودع، كما في أندرويد: ينشئه أول مرة، ويحدّثه بعدها، والملفات تبقى. */
+    suspend fun sendToGist(repoId: String, paths: List<String>, description: String, public: Boolean) {
+        val entry = state.repo(repoId) ?: return
+        val local = localFiles(repoId) ?: return
+        if (paths.isEmpty() || repoId in uploading) return
+        uploadAsk = null
+        uploading = uploading + repoId
+        message = tr("تُرسل الملفات إلى GitHub: ${paths.size}", "Files being sent to GitHub: ${paths.size}")
+        val target = gistTarget(repoId)
+        val about = description.ifBlank { gistDescription(repoId) }
+        val result = withContext(Dispatchers.IO) {
+            val files = paths.distinct().mapNotNull { p -> local.read(p)?.let { UploadFile(p, it) } }
+            withGitHub(entry) { api -> GistUpload(api).send(repoId, target, about, files, public) }
+                ?: Result.failure(IllegalStateException("no GitHub account"))
+        }
+        uploading = uploading - repoId
+        val done = result.getOrElse { e ->
+            when {
+                (e as? GitHubException)?.kind == GitHubErrorKind.UNAUTHORIZED -> gitHubAccountOf(entry)?.let(::signedOutBySite)
+                (e as? GitHubException)?.kind == GitHubErrorKind.FORBIDDEN -> say(uploadProblem(e, entry.branch), tr("الحسابات", "Accounts")) { accountFor = repoId }
+                else -> message = uploadProblem(e, entry.branch)
+            }
+            return
+        }
+        gistTargets = GistTargets.put(gistTargets, done.target)
+        withContext(Dispatchers.IO) { gistStore.save(gistTargets) }
+        val n = done.sent.size
+        val text = if (done.replaced) tr("لم يُجد الـ gist السابق لهذا الحساب، فحمل الملفات gist جديد: $n", "The earlier gist was not found for this account, so a new gist holds the files: $n")
+        else tr("أُرسلت الملفات إلى الـ gist: $n. نسخها على الجهاز باقية.", "Files sent to the gist: $n. Their copies on this device stay.")
+        say(text, tr("فتح", "Open")) { browse(done.target.url) }
     }
 
     // ───── الملاحظات السريعة ─────

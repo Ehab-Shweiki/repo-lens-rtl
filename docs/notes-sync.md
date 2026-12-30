@@ -19,6 +19,10 @@ permission is missing.
 | Fine-grained token | Edit the token (or create a new one): **Account permissions -> Gists: Read and write**. *Create a token* in the app now opens GitHub's form with this permission filled in. See [github-token.md](github-token.md) |
 | Classic token | Tick the **`gist`** scope beside `repo` |
 
+The same permission lets the app send a repository's local files to a gist of its account (P4.56,
+[repo-upload.md](repo-upload.md#a-gist-p456)). That gist is a separate one, holding the files as they are, not
+encrypted like the notes.
+
 Reading someone else's link needs no permission and no account: a secret gist can be read by anyone who has
 its address. What protects the notes is the key in the link (see [Privacy](#privacy)).
 

@@ -26,6 +26,8 @@ import io.github.ehabshweiki.repolens.core.TreeEntry
 import io.github.ehabshweiki.repolens.core.CompareSide
 import io.github.ehabshweiki.repolens.core.FileCompare
 import io.github.ehabshweiki.repolens.core.JsonFile
+import io.github.ehabshweiki.repolens.core.GistTarget
+import io.github.ehabshweiki.repolens.core.GistUnfit
 import io.github.ehabshweiki.repolens.core.NotesBundle
 import io.github.ehabshweiki.repolens.core.NotesCrypto
 import io.github.ehabshweiki.repolens.core.NotesLink
@@ -722,6 +724,37 @@ class DesktopModelTest {
         assertTrue(m.uploadProblem(UploadException(UploadProblem.CHANGED_ON_SITE, "x", listOf("docs/a.md")), "main").contains("a.md"))
         assertTrue(m.uploadProblem(GitHubException(GitHubErrorKind.FORBIDDEN, "no", 403, "contents=write"), "main").contains("Contents: Read and write"))
         assertEquals("لا يُسمح للحساب بهذا هنا. يطلب GitHub الصلاحية: pull_requests=write.", m.uploadProblem(GitHubException(GitHubErrorKind.FORBIDDEN, "no", 403, "pull_requests=write"), "main"))
+    }
+
+    @Test
+    fun aGistTakesTextOnlyAndItsRecordGoesWithTheRepository() {
+        val m = added()
+        m.goTo("docs")
+        val outside = File(tmp, "out-gist").apply { mkdirs() }
+        runBlocking {
+            m.addLocal(listOf(File(outside, "a.md").apply { writeText("A\n") }, File(outside, "logo.png").apply { writeBytes(byteArrayOf(0x89.toByte(), 0x50, 0, 1)) }))
+        }
+        val entry = m.selected!!
+        // لا gist بعد: الوصف المقترح باسم المستودع، والثنائي لا يُرسل
+        assertNull(m.gistTarget(entry.id))
+        assertEquals("Local files of ${entry.name} (RepoLens RTL)", m.gistDescription(entry.id))
+        assertEquals(mapOf("docs/logo.png" to GistUnfit.BINARY), runBlocking { m.gistUnfit(entry.id, m.localPaths(entry.id)) })
+
+        // الـ gist المحفوظ يبقى بعد إعادة الفتح، ويُنسى مع المستودع
+        val target = GistTarget(entry.id, "a".repeat(32), "octo", "https://gist.github.com/octo/" + "a".repeat(32), description = "Handbook files", paths = listOf("docs/a.md"))
+        JsonFile.gistTargets(File(base, "gist-targets.json")).save(listOf(target))
+        val again = DesktopModel(base)
+        assertEquals(target, again.gistTarget(entry.id))
+        assertEquals("Handbook files", again.gistDescription(entry.id))
+        again.remove(entry.id)
+        assertTrue(again.gistTargets.isEmpty())
+        assertTrue(JsonFile.gistTargets(File(base, "gist-targets.json")).load().isEmpty())
+
+        // أسباب الرفض الجديدة تُشرح بما سمّاه GitHub واسم النسخة
+        val refused = UploadException(UploadProblem.FORK_REFUSED, "x", url = "https://github.com/team/handbook/fork", cause = GitHubException(GitHubErrorKind.FORBIDDEN, "no", 403, "administration=write"))
+        assertTrue(m.uploadProblem(refused, "main").contains("administration=write"))
+        assertTrue(m.uploadProblem(UploadException(UploadProblem.FORK_NOT_WRITABLE, "x", url = "https://github.com/octo/handbook"), "main").contains("octo/handbook"))
+        assertTrue(m.uploadProblem(UploadException(UploadProblem.NOT_TEXT, "x", listOf("img/logo.png")), "main").contains("logo.png"))
     }
 
     @Test
