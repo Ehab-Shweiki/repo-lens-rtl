@@ -1,0 +1,68 @@
+[↑ ADRs](README.md) · [Root](../../README.md)
+
+# ADR-0018 - The next Windows app is native: Rust with Tauri 2 over WebView2, the same viewer, the screens in TypeScript
+
+Status: **proposed** (2027-01-02). Waits for the owner's go-ahead before [P6.1](../roadmap/phase-6-native-windows.md#p61).
+When accepted, it replaces [ADR-0009](0009-desktop-compose-and-jcef.md) for Windows once phase 6 reaches its
+exit criteria; until then the Compose app stays the Windows app and is fixed as before.
+
+The owner asked to get ready for a Rust or a C# version of the Windows app, whichever suits best, above all
+for the language (Arabic, right to left), the display and speed.
+
+## Context
+
+- **The display is the web viewer.** What a file looks like (right to left, word diffs, tables, KaTeX, Mermaid,
+  Plotly) is the TypeScript viewer in `web/` (about 6,000 lines, 136 tests), drawn by a browser engine: Android's
+  WebView, and on Windows a Chromium bundled through JCEF ([ADR-0001](0001-native-shell-webview-viewer.md),
+  [ADR-0009](0009-desktop-compose-and-jcef.md)). Any Windows app keeps it, so it needs a web view.
+- **The cost of today's app is its weight.** The Compose app runs on a JVM with a trimmed runtime and its own
+  Chromium. The 0.3.5 MSI is 299 MB, and the app takes 375 MB once installed; on first start it unpacks
+  Chromium again into the data folder. It starts slowly. And the trimmed runtime is a failure class of its own:
+  0.3.5 did not start at all because one JDK module was left out ([P5.11](../roadmap/phase-5-desktop.md#p511)).
+- **What would be ported.** `core/` (about 8,000 lines of Kotlin, 304 tests: git, accounts and sites, GitHub's
+  API, comments, notes and their tracking, local files, uploads) and the desktop screens (about 12,900 lines of
+  Compose). Android keeps `core/` in Kotlin either way.
+- **Windows 10 and 11 ship WebView2** (Microsoft Edge's Chromium, the Evergreen runtime). An installer can bring
+  its bootstrapper for a machine that lacks it.
+- Versions on 2027-01-02 (crates.io, NuGet): `tauri` 2.13.1 (its bundler makes MSI with WiX, and NSIS), `wry`
+  0.58.3, `git2` 0.22.0, `gix` 0.91.0, `reqwest` 0.13.6, `windows` 0.101.0, `keyring` 4.2.0;
+  `Microsoft.WindowsAppSDK` 2.7.2, `Microsoft.Web.WebView2` 1.0.4443.33, `LibGit2Sharp` 0.32.0, `Avalonia` 12.2.2.
+
+## Decision
+
+**Rust with Tauri 2.** On Windows Tauri draws in WebView2, so:
+
+1. **The viewer stays as it is**: the same bundle as Android, drawn by the same Chromium engine family as
+   today's JCEF. Right to left, Arabic shaping, fonts, KaTeX and Mermaid come out as they do now, without a
+   bundled Chromium.
+2. **The screens are written in TypeScript and HTML** beside the viewer (the same `web/` tools and Node tests),
+   `dir="rtl"` or `dir="ltr"` by the chosen language. One text engine draws the file and the app around it, so
+   Arabic looks and wraps the same in a menu, a dialog and the file.
+3. **The work behind them is Rust**: git with `gix` or `git2` (chosen in P6.2 by running the JGit cases of
+   `core`'s tests on both), HTTP with `reqwest`, the JSON files with `serde`. The app reads **the same data
+   folder** (`%LOCALAPPDATA%\RepoLensRTL`: `state.json`, notes, comments, local files) and the tokens through
+   **DPAPI with the same entropy** as `DesktopVault`, so moving from the Compose app keeps everything.
+4. **The installer keeps the upgrade code** of today's MSI, so it replaces the Compose app in place
+   ([ADR-0014](0014-update-in-place.md)).
+
+**Why not C#.** WinUI 3 (or WPF) with the WebView2 control would show the same viewer as fast. But the screens
+would be XAML: a second UI toolkit with its own right-to-left rules (`FlowDirection`) and text stack beside the
+viewer's, kept in step by hand. It is Windows only, and its core could never serve the Android app. C#'s
+strengths are real (mature Windows tooling, native controls, `LibGit2Sharp`), but the app's weight is its
+display, and that is web either way.
+
+## Consequences
+
+- **Smaller and faster, to be measured.** No JVM and no bundled Chromium: an installer of tens of megabytes
+  instead of 299 MB, and a start without unpacking. P6.1 measures it against the Compose app: installer size,
+  time to the first drawn file, memory. If it is not clearly better, the plan is revisited before P6.2.
+- **Two cores for a while.** Android keeps the Kotlin `core`; Windows gets a Rust one. Their behaviour is kept
+  equal by shared cases: JSON fixtures and expected results written once and run by both test suites. Later the
+  Rust core could serve Android too, through UniFFI; that is not decided here.
+- **WebView2 is Microsoft's.** It may call Microsoft's services (SmartScreen, updates) as JCEF called Google's.
+  P6.1 records WebView2's network like the `desktop` job records Chromium's, and turns off what can be turned
+  off. A machine without WebView2 gets it from the installer's bootstrapper.
+- **The Compose app stays until phase 6 is done**: it is still the Windows app in the releases, and fixes go to
+  it. Both are built in CI meanwhile.
+- The port is large (about 21,000 lines of Kotlin behind two apps' worth of screens). It is split into steps that
+  each ship something that runs on Windows in CI ([phase 6](../roadmap/phase-6-native-windows.md)).
