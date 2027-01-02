@@ -78,7 +78,7 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 - P4.37 - P4.40 published as 0.3.3. ✅ (2026-12-16, by the release workflow from its release commit `8c92aa8`)
 - P4.41 - P4.48 published as 0.3.4. ✅ (2026-12-17, by the release workflow from its release commit `8191c36`)
 - P4.49 - P4.55 published as 0.3.5. ✅ (2026-12-30, by the release workflow from its release commit `c610ecd`)
-- P4.56 published in 0.3.6 (2027-01-02, by the release workflow from its release commit)
+- P4.56 published in 0.3.6. ✅ (2027-01-02, by the release workflow from its release commit `8e8c747`)
 
 ## Plan changes
 
