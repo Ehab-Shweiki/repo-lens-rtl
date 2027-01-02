@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.11 The Windows app starts again
+
+- **Fixed: the Windows app of 0.3.5 did not start** (*Failed to launch JVM*). The installer's trimmed Java
+  runtime lacked `java.net.http`, which the notes' sync through GitHub uses from the start. It is there now,
+  every package build fails if the app uses a JDK module the runtime lacks, and CI starts the installed app
+  as a user does. An error that still stops the app is shown in a window in Arabic and English and written to
+  `startup-error.txt` in the app's data folder, instead of the launcher's empty message.
+
 ### P4.56 A pull request from a fork, and files sent to a gist
 
 - **A pull request from a fork**: when the account may not write in the repository, local files go to a new

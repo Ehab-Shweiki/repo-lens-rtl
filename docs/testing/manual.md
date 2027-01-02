@@ -1383,3 +1383,13 @@ Android and Windows, a public repository of someone else on GitHub that the acco
 | MT-657 | Edit the local file and send it to the gist again | The dialog shows the gist's link with *Copy link* and *This gist is secret*, no public choice; the same gist updated, its earlier revision on GitHub; the local copy stays | not run |
 | MT-658 | Delete the gist on GitHub and send again; then remove the repository from the app and add it again | *The earlier gist was not found for this account, so a new gist holds the files*; after removing the repository, the next send makes a new gist again (the old one stays on GitHub) | not run |
 | MT-659 | The same on Windows (the cloud button, right-click *Send to GitHub…*), and in English and Arabic | The same destinations and messages, the fork page, the settings and the comparison page opening in the browser | not run |
+
+## The Windows app starts (P5.11)
+
+Windows, with 0.3.5 installed (it stops with *Failed to launch JVM*), and the MSI built by this commit or the next release ([report](reports/2027-01-02-p5.11.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-660 | Install the new MSI over 0.3.5 and open RepoLens RTL from the Start menu | The window opens, with the repositories, notes and accounts that were there (the data stays in `%LOCALAPPDATA%\RepoLensRTL`); no *Failed to launch JVM* | not run |
+| MT-661 | With notes through GitHub turned on, change a note and sync (Settings -> Notes) | The gist is updated (its PATCH goes through `java.net.http`): no error, and the note reaches the other device | not run |
+| MT-662 | If the app still stops: read the window it shows | A window in Arabic and English with the error and the path of `startup-error.txt` in `%LOCALAPPDATA%\RepoLensRTL`, and no launcher message after it; that file is what to send | not run |

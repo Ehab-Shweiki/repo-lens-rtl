@@ -7,7 +7,8 @@
 # ثم يحفظ رمزاً تجريبياً لـ GitHub ويقرؤه، ويفشل إن لم يعد كما هو أو ظهر نصه في الملف (DPAPI)،
 # ثم يعرض صفحة Issue في العارض، ويفشل إن لم تُرسم من اليمين بعنوانها.
 # ويفشل في أوله إن لم تُكتب سياسات Chrome، أو نقصت بيئةَ Java التواريخُ بالعربية أو الترميز العربي أو TLS.
-# -Installed <msi>: يثبّت المثبّت بلا أسئلة ويشغّل الفحص من البرنامج المثبَّت (بيئة Java المقلَّصة فيه)، ثم يزيله.
+# -Installed <msi>: يثبّت المثبّت بلا أسئلة ويشغّل الفحص من البرنامج المثبَّت (بيئة Java المقلَّصة فيه)، ثم يشغّله
+#   كما يشغّله المستخدم (بلا --smoke) ويفشل إن لم تظهر نافذته أو كتب خطأ تشغيل، ثم يزيله.
 # -NetLog <file>: يسجّل شبكة Chromium ويفشل إن سأل Google شيئاً.
 # الطريقة في desktop/src/main/kotlin/.../Smoke.kt
 param(
@@ -71,7 +72,7 @@ if (-not $policies -or $policies -notmatch '"set":true' -or $policies -notmatch 
 Write-Host "ok: $policies"
 # بيئة Java: التواريخ بالعربية، والترميز العربي، وTLS إلى GitHub؛ والمثبَّت يعمل على بيئته هو
 $runtime = $lines | ForEach-Object { "$_" } | Where-Object { $_ -match '^SMOKE runtime \{' } | Select-Object -Last 1
-if (-not $runtime -or $runtime -notmatch '"arabicDates":true' -or $runtime -notmatch '"cp1256":true' -or $runtime -notmatch '"tls":true') {
+if (-not $runtime -or $runtime -notmatch '"arabicDates":true' -or $runtime -notmatch '"cp1256":true' -or $runtime -notmatch '"http":true' -or $runtime -notmatch '"tls":true') {
     Write-Host "::error::the Java runtime lacks something: $runtime"; exit 1
 }
 if ($Installed -and $runtime -notmatch '"home":"runtime"') { Write-Host "::error::the installed app did not run on its own runtime: $runtime"; exit 1 }
@@ -176,6 +177,39 @@ if ($find) {
     }
 }
 if ($Installed) {
+    # التشغيل العادي، كما من قائمة ابدأ: تظهر النافذة ولا يُكتب startup-error.txt. سقط 0.3.5 هنا (java.net.http غائبة
+    # عن بيئة Java المقلَّصة) والفحص أعلاه ناجح، لأنه يخرج قبل ذلك الجزء
+    $env:REPO_LENS_HOME = Join-Path $env:RUNNER_TEMP ("repo-lens-start-" + [guid]::NewGuid())
+    $startLog = Join-Path $env:RUNNER_TEMP ("start-installed-" + [guid]::NewGuid() + ".log")
+    $env:REPO_LENS_SMOKE_LOG = $startLog
+    Remove-Item Env:REPO_LENS_CEF_ARGS -ErrorAction SilentlyContinue
+    $errorFile = Join-Path $env:REPO_LENS_HOME "startup-error.txt"
+    $p = Start-Process -FilePath $exe -PassThru
+    $null = $p.Handle
+    $started = $false
+    $deadline = (Get-Date).AddMinutes(5)
+    while ((Get-Date) -lt $deadline) {
+        if ((Test-Path $startLog) -and (Select-String -Path $startLog -Pattern '^STARTED ' -Quiet)) { $started = $true; break }
+        if ((Test-Path $errorFile) -or $p.HasExited) { break }
+        Start-Sleep -Seconds 2
+    }
+    Remove-Item Env:REPO_LENS_SMOKE_LOG
+    $exited = $p.HasExited
+    if (-not $exited) { Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue; $null = $p.WaitForExit(30000) }
+    # عمليات Chromium المساعدة لهذا التشغيل: لا تُبقي ملفات البرنامج مفتوحة عند الإزالة
+    Get-Process -Name jcef_helper -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    $startLines = if (Test-Path $startLog) { Get-Content $startLog -Encoding utf8 } else { @() }
+    $startLines | ForEach-Object { Write-Host "start: $_" }
+    if (Test-Path $errorFile) {
+        Get-Content $errorFile -Encoding utf8 | ForEach-Object { Write-Host $_ }
+        Write-Host "::error::the installed app stopped with an error when started normally (above)"; exit 1
+    }
+    if (-not $started) {
+        $how = if ($exited) { "it exited with $($p.ExitCode)" } else { "still no window after 5 minutes" }
+        Write-Host "::error::the installed app did not show its window when started normally: $how"; exit 1
+    }
+    Write-Host "ok: the installed app started normally and showed its window"
     # الإزالة: بلا أسئلة، ولا يبقى البرنامج
     $p = Start-Process msiexec.exe -ArgumentList "/x `"$msi`" /qn /norestart" -Wait -PassThru
     if ($p.ExitCode -ne 0) { Write-Host "::error::uninstalling exited with $($p.ExitCode)"; exit 1 }

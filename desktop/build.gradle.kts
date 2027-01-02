@@ -84,6 +84,17 @@ val jcefJvmArgs = listOf("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED") +
         emptyList()
     }
 
+/**
+ * وحدات JDK في بيئة Java المقلَّصة للمثبّت (P5.6): ما يقترحه suggestRuntimeModules (jdeps)، وما يُحمَّل بالاسم فلا
+ * يراه jdeps: التواريخ بالعربية (jdk.localedata)، وترميزات ويندوز ومنها العربي (jdk.charsets)، وقارئ الشاشة
+ * (jdk.accessibility). ويضيف Compose من نفسه java.desktop وjava.logging وjdk.crypto.ec (TLS). java.net.http لنقل
+ * PATCH (JdkTransport، P4.52): غاب عنها فسقط 0.3.5 في ويندوز عند التشغيل («Failed to launch JVM»).
+ */
+val runtimeModules = listOf(
+    "java.instrument", "java.management", "java.net.http", "java.security.jgss", "java.sql", "jdk.unsupported",
+    "jdk.charsets", "jdk.localedata", "jdk.accessibility",
+)
+
 compose.desktop {
     application {
         mainClass = "io.github.ehabshweiki.repolens.desktop.MainKt"
@@ -95,14 +106,8 @@ compose.desktop {
                 .first { "versionName" in it }.substringAfter('"').substringBefore('"')
             description = "RepoLens RTL"
             vendor = "Ehab Shweiki"
-            // بيئة Java مقلَّصة (P5.6): ما يقترحه suggestRuntimeModules (jdeps)، وما يُحمَّل بالاسم فلا يراه jdeps:
-            // التواريخ بالعربية (jdk.localedata)، وترميزات ويندوز ومنها العربي (jdk.charsets)، وقارئ الشاشة
-            // (jdk.accessibility). ويضيف Compose من نفسه java.desktop وjava.logging وjdk.crypto.ec (TLS).
-            // يفحصها `SMOKE runtime` من التطبيق المبني نفسه (tools/desktop-smoke.ps1 -Installed)
-            modules(
-                "java.instrument", "java.management", "java.security.jgss", "java.sql", "jdk.unsupported",
-                "jdk.charsets", "jdk.localedata", "jdk.accessibility",
-            )
+            // بيئة Java مقلَّصة (P5.6): runtimeModules أدناه، ويفحصها checkRuntimeModules قبل كل حزمة
+            modules(*runtimeModules.toTypedArray())
             // «فتح باستخدام» RepoLens RTL لملفات Markdown في ويندوز (P4.51): الملف يصل إلى التطبيق معاملاً في سطر
             // الأوامر، وإن كان يعمل أخذته نافذته (SingleInstance). لا يصير التطبيقَ الافتراضي لها إلا باختيار المستخدم
             fileAssociation(mimeType = "text/markdown", extension = "md", description = "Markdown")
@@ -131,6 +136,43 @@ compose.desktop {
 // فيُمرَّر إلى jpackage كما هو؛ ولـ MSI وحده (صورة التطبيق لا تقبله). والتثبيت بلا أسئلة يضعهما كما كان.
 tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
     if (targetFormat == TargetFormat.Msi) freeArgs.add("--win-shortcut-prompt")
+}
+
+// كل وحدة JDK يستعملها التطبيق ومكتباته (jdeps، كما يفعل suggestRuntimeModules) في بيئة Java التي يُحزم بها، وإلا فشل
+// البناء: وحدة غائبة لا يكشفها إلا تشغيل الجزء الذي يستعملها، وفي ويندوز بلا رسالة مفيدة. يُقرأ ما في البيئة المبنية
+// نفسها (ملف release)، فيُحسب ما تجرّه الوحدات المذكورة معها
+val checkRuntimeModules by tasks.registering {
+    group = "verification"
+    description = "Fails if the app uses a JDK module (by jdeps) that the packaged runtime leaves out"
+    val jar = tasks.named<Jar>("jar")
+    val classpath = configurations.runtimeClasspath
+    val runtimeImage = tasks.named<org.jetbrains.compose.desktop.application.tasks.AbstractJLinkTask>("createRuntimeImage")
+    inputs.files(jar, classpath)
+    inputs.dir(runtimeImage.flatMap { it.destinationDir })
+    doLast {
+        val release = runtimeImage.get().destinationDir.get().asFile.resolve("release")
+        val present = release.readLines().first { it.startsWith("MODULES=") }
+            .substringAfter('=').trim('"').split(' ').filter { it.isNotBlank() }.toSet()
+        val exe = if (System.getProperty("os.name").lowercase().startsWith("windows")) "jdeps.exe" else "jdeps"
+        val jdeps = File(System.getProperty("java.home"), "bin/$exe")
+        // من jar التطبيق وما يبلغه منه في المكتبات صنفاً صنفاً، لا كل صنف فيها (إشارات error_prone إلى java.compiler لا تُحمَّل)
+        val app = jar.get().archiveFile.get().asFile
+        val files = listOf(app) + classpath.get().files.filter { it.name.endsWith(".jar") }
+        val command = listOf(jdeps.path, "--print-module-deps", "--ignore-missing-deps", "--multi-release", "17",
+            "--class-path", files.joinToString(File.pathSeparator), app.path)
+        val process = ProcessBuilder(command).redirectErrorStream(true).start()
+        val output = process.inputStream.bufferedReader().readText()
+        if (process.waitFor() != 0) throw GradleException("jdeps failed:\n$output")
+        val used = output.trim().lines().last().split(',').map { it.trim() }.filter { it.isNotEmpty() }
+        val missing = used.filter { it !in present }
+        if (missing.isNotEmpty()) {
+            throw GradleException("The packaged runtime lacks modules the app uses: $missing. Add them to runtimeModules in desktop/build.gradle.kts")
+        }
+        println("runtime modules: every module the app uses is there (${used.joinToString()})")
+    }
+}
+tasks.withType<org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask>().configureEach {
+    dependsOn(checkRuntimeModules)
 }
 
 // فحص آلي: يفتح الملف في العارض ويكتب ما أبلغ به العارض (وصورة النافذة إن طُلبت) ثم يخرج.

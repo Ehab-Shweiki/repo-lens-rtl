@@ -44,7 +44,7 @@ app's page, `https://github.com/settings/apps/docs-rtl-reader/permissions`, open
 set **Gists** to **Read and write**, and choose *Save changes*. GitHub then asks every user to accept the
 new permission. Until a user accepts it, their sync is refused, and the app names the missing permission.
 If it is still refused after accepting, remove the account in the app and sign in again, so that the new
-token carries the permission.
+token carries the permission. Done on the owner's app on 2027-01-02.
 
 ## Giving an existing GitHub App Contents: Read and write (P4.55)
 
@@ -55,6 +55,7 @@ asks the owner of every installation to accept the new permission (Settings -> A
 *Review request*). Until it is accepted, sending is refused and the app says how to grant it; reading,
 comments and notes work as before. If it is still refused after accepting, remove the account in the app
 and sign in again. A user writes only where GitHub already lets them write: the app never widens that.
+Done on the owner's app on 2027-01-02.
 
 ## A pull request from a fork, and a gist (P4.56)
 

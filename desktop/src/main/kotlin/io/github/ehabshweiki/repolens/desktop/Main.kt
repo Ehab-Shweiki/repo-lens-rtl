@@ -142,17 +142,35 @@ const val APP_TITLE = "RepoLens RTL"
 
 fun main(args: Array<String>) {
     val base = DesktopDirs.current()
-    // بيانات 0.3.3 في مجلدها القديم تنتقل إلى الجديد قبل أن يُقرأ شيء (P4.44)
-    DesktopDirs.adoptLegacy(DesktopDirs.legacyDir(System.getProperty("os.name"), System.getenv(), System.getProperty("user.home")), base)
-    if (args.firstOrNull() == "--smoke") {
-        exitProcess(Smoke.run(args.drop(1), base))
+    // أسطر التشغيل إلى ملف أيضاً إن طُلب: البرنامج المثبَّت في ويندوز بلا طرفية (فحص CI)
+    Smoke.teeTo(System.getenv(Smoke.LOG))
+    val smoke = args.firstOrNull() == "--smoke"
+    try {
+        // HttpURLConnection في JVM لا يعرف PATCH، وبه يُعدَّل gist الملاحظات (P4.52). قبل الفحص الآلي كي يمرّ به
+        // هو أيضاً: غيابه عن بيئة المثبّت أسقط 0.3.5 عند التشغيل والفحص ناجح
+        UrlConnectionTransport.fallback = JdkTransport()
+        // بيانات 0.3.3 في مجلدها القديم تنتقل إلى الجديد قبل أن يُقرأ شيء (P4.44)
+        DesktopDirs.adoptLegacy(DesktopDirs.legacyDir(System.getProperty("os.name"), System.getenv(), System.getProperty("user.home")), base)
+        if (smoke) exitProcess(Smoke.run(args.drop(1), base))
+        start(args, base)
+    } catch (e: Throwable) {
+        if (smoke) {
+            println("SMOKE startup failed: $e")
+            e.printStackTrace(System.out)
+            exitProcess(1)
+        }
+        // لا رسالة المشغّل الفارغة «Failed to launch JVM»: الخطأ في ملف ونافذة (StartupFailure)
+        StartupFailure.report(base, e)
     }
+}
+
+private fun start(args: Array<String>, base: File) {
     // ملفات فُتح بها التطبيق (النقر المزدوج على .md، أو «فتح باستخدام»، P4.51): إن كانت نسخة تعمل أخذتها هي
     // وأظهرت نافذتها، فلا يبدأ Chromium ثانٍ
     val files = args.filter { !it.startsWith("--") }.map { File(it).absoluteFile }.filter { it.isFile }
     if (SingleInstance.forward(base, files.map { it.path })) exitProcess(0)
-    // HttpURLConnection في JVM لا يعرف PATCH، وبه يُعدَّل gist الملاحظات (P4.52)
-    UrlConnectionTransport.fallback = JdkTransport()
+    // تشغيل نجح يمحو خطأ تشغيل سابق
+    StartupFailure.file(base).delete()
     val incoming = Channel<List<File>>(Channel.UNLIMITED)
     if (files.isNotEmpty()) incoming.trySend(files)
     val listening = SingleInstance.listen(base) { paths -> incoming.trySend(paths.map(::File).filter { it.isFile }) }
@@ -252,6 +270,8 @@ fun main(args: Array<String>) {
                     window.requestFocus()
                 }
             }
+            // أول رسم للنافذة: التشغيل تمّ (يقرؤه فحص CI للبرنامج المثبَّت)
+            LaunchedEffect(Unit) { println("STARTED window shown") }
             DesktopApp(model, viewer)
         }
     }

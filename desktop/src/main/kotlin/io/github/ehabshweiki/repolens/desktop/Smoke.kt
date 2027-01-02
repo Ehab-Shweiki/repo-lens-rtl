@@ -122,11 +122,14 @@ dots:s?s.querySelectorAll('.cs-dot').length:0,current:s?s.querySelectorAll('.cs-
         }
     }
 
+    /** أسطر الطرفية إلى [log] أيضاً (إن لم يكن فارغاً)، في الفحص وفي التشغيل العادي. */
+    fun teeTo(log: String?) {
+        if (log.isNullOrBlank()) return
+        val file = FileOutputStream(File(log), true)
+        System.setOut(PrintStream(Tee(FileOutputStream(FileDescriptor.out), file), true, Charsets.UTF_8))
+    }
+
     fun run(args: List<String>, userBase: File): Int {
-        System.getenv(LOG)?.takeIf { it.isNotBlank() }?.let { log ->
-            val file = FileOutputStream(File(log), true)
-            System.setOut(PrintStream(Tee(FileOutputStream(FileDescriptor.out), file), true, Charsets.UTF_8))
-        }
         if (args.size < 2) {
             System.err.println("usage: --smoke <git-url-or-dir> <path> [out.png]")
             return 2
@@ -584,9 +587,11 @@ a.dispatchEvent(new PointerEvent('contextmenu',{bubbles:true,cancelable:true,cli
             c.setRequestProperty("User-Agent", "repo-lens-rtl-smoke")
             try { c.responseCode } finally { c.disconnect() }
         }
+        // نقل PATCH (JdkTransport) فوق java.net.http: غيابه أسقط 0.3.5 عند التشغيل
+        val http = ModuleLayer.boot().findModule("java.net.http").isPresent
         val runtime = System.getProperty("java.home").replace('\\', '/').substringAfterLast("/")
         return """{"java":"${System.getProperty("java.version")}","home":"$runtime","modules":$modules,"arabicDates":$arabic,""" +
-            """"cp1256":$cp1256,"tls":${tls.isSuccess},"status":${tls.getOrNull() ?: 0}""" +
+            """"cp1256":$cp1256,"http":$http,"tls":${tls.isSuccess},"status":${tls.getOrNull() ?: 0}""" +
             (tls.exceptionOrNull()?.let { ""","error":"${it.javaClass.simpleName}"""" } ?: "") + "}"
     }
 
