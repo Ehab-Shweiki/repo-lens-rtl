@@ -24,8 +24,8 @@ android {
         applicationId = "io.github.ehabshweiki.docsreader"
         minSdk = 26
         targetSdk = 36
-        versionCode = 9
-        versionName = "0.3.5"
+        versionCode = 10
+        versionName = "0.3.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // معرّف تطبيق GitHub المسجَّل لتسجيل الدخول (علني، ليس سراً): docs/github-app.md. فارغ = الدخول برمز الوصول فقط
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"${providers.gradleProperty("githubAppClientId").getOrElse("").trim()}\"")

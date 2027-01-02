@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2027-01-02 | P5.12 | 136 pass (unchanged) | 308 pass (4 new); desktop 85 pass (4 new) | not run (the emulator was not used) | MT-663 - MT-673 **not run** | [P5.12](2027-01-02-p5.12.md) |
+| this commit | 2027-01-02 | release 0.3.6 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.6 --skip-tag` passes; CI green on every commit from `55e43dd` to `ac4b4fd`, the Windows `desktop` job too, which from `3a67277` also starts the installed app as a user does | - |
+| `ac4b4fd` | 2027-01-02 | P5.12 | 136 pass (unchanged) | 308 pass (4 new); desktop 85 pass (4 new) | not run (the emulator was not used) | MT-663 - MT-673 **not run** | [P5.12](2027-01-02-p5.12.md) |
 | `ec92e9f` | 2027-01-02 | plan of phase 6 | not changed | not changed | - | documents only: [ADR-0018](../../adr/0018-a-native-windows-app-in-rust-with-tauri.md) proposed and [phase 6](../../roadmap/phase-6-native-windows.md) planned; P5.11's `desktop` job green on `3a67277`, the installed app started as a user starts it | - |
 | `3a67277` | 2027-01-02 | P5.11 | not changed | 304 pass (unchanged); desktop 81 pass (2 new) | not run (the emulator was not used) | MT-660 - MT-662 **not run** | [P5.11](2027-01-02-p5.11.md) |
 | `55e43dd` | 2026-12-30 | P4.56 | 136 pass | 304 pass (12 new); desktop 79 pass (1 new) | not run (the emulator was not used) | MT-653 - MT-659 **not run** | [P4.56](2026-12-30-p4.56.md) |

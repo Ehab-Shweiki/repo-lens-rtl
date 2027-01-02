@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+## [0.3.6] - 2027-01-02
+
+Published by the release workflow when the commit that raised `versionName` reached the
+default branch. Notes: [docs/releases/0.3.6.md](docs/releases/0.3.6.md). It carries P4.56 (a pull
+request from the account's fork, local files sent to a gist), the fix of 0.3.5's Windows app, which
+did not start (P5.11), and what the phone gained after 0.3.4 on the Windows app too (P5.12). The
+GitHub App has had *Gists* and *Contents: Read and write* since 2027-01-02.
+
 ### P5.12 What the phone gained, on the Windows app too
 
 - **Windows:** links in a document follow the version shown and keep their lines; the file filter; deleting

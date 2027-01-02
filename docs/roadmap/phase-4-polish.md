@@ -3,7 +3,7 @@
 # Phase 4: polish
 
 > Status: ✅ built from 2026-12-10 to 2026-12-14 at the owner's request, and released as
-> 0.3.0, and [P4.18](#p418) - [P4.23](#p423), added after it, are published as 0.3.1 (2026-12-15); [P4.24](#p424) - [P4.36](#p436) are published as 0.3.2 (2026-12-16); [P4.37](#p437) - [P4.40](#p440), asked after 0.3.2, are published as 0.3.3 (2026-12-16); [P4.41](#p441) - [P4.48](#p448), asked after 0.3.3, are published as 0.3.4 (2026-12-17); [P4.49](#p449) - [P4.55](#p455), asked after 0.3.4, are published as 0.3.5 (2026-12-30); phase 3 was closed on 2026-12-15 ([its exit criteria](phase-3-review.md#exit-criteria)). Every step is built to the rules of
+> 0.3.0, and [P4.18](#p418) - [P4.23](#p423), added after it, are published as 0.3.1 (2026-12-15); [P4.24](#p424) - [P4.36](#p436) are published as 0.3.2 (2026-12-16); [P4.37](#p437) - [P4.40](#p440), asked after 0.3.2, are published as 0.3.3 (2026-12-16); [P4.41](#p441) - [P4.48](#p448), asked after 0.3.3, are published as 0.3.4 (2026-12-17); [P4.49](#p449) - [P4.55](#p455), asked after 0.3.4, are published as 0.3.5 (2026-12-30); [P4.56](#p456), asked after 0.3.5, is published in 0.3.6 (2027-01-02); phase 3 was closed on 2026-12-15 ([its exit criteria](phase-3-review.md#exit-criteria)). Every step is built to the rules of
 > [ADR-0007](../adr/0007-windows-desktop-is-a-target.md): the app is meant to move to
 > Windows desktop later ([phase 5](phase-5-desktop.md)).
 
@@ -78,11 +78,13 @@ Legend: ✅ done · 🔄 in progress · ⬜ planned
 - P4.37 - P4.40 published as 0.3.3. ✅ (2026-12-16, by the release workflow from its release commit `8c92aa8`)
 - P4.41 - P4.48 published as 0.3.4. ✅ (2026-12-17, by the release workflow from its release commit `8191c36`)
 - P4.49 - P4.55 published as 0.3.5. ✅ (2026-12-30, by the release workflow from its release commit `c610ecd`)
+- P4.56 published in 0.3.6 (2027-01-02, by the release workflow from its release commit)
 
 ## Plan changes
 
 | Date | Change | Why |
 | --- | --- | --- |
+| 2027-01-02 | P4.56 is published in 0.3.6, with P5.11 and P5.12 | the owner asked to publish 0.3.6 and bring `main` up to it |
 | 2026-12-30 | P4.56 added and built | the owner asked (2026-12-30) to start with the pull request from a fork and sending the files to a gist, the two ways left out of P4.55 |
 | 2026-12-30 | P4.49 - P4.55 are published as 0.3.5; `main` follows the release commit | the owner asked to publish 0.3.5 and bring `main` up to it |
 | 2026-12-30 | P4.55 added and built | the owner asked (2026-12-29) to add files to the repository locally, through GitHub, as a pull request or as a commit, and chose the pull request and the commit first |
