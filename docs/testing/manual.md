@@ -1411,3 +1411,13 @@ Windows, the MSI of this commit or the next release, with a repository of severa
 | MT-671 | On a repository file, click *Copy file link* and paste it in a browser | *File link copied.*; the link opens the file at the version shown on GitHub | not run |
 | MT-672 | The notes menu -> *Notes on GitHub…*; with no GitHub account, then with one; write a note with sync off and on; turn off commit numbers | Settings opens on *Notes*; without an account *Accounts…* opens the accounts; the composer says *On this device only…* or *Synced, encrypted…*; the notes lose their numbers | not run |
 | MT-673 | Android and Windows: Accounts -> add GitHub -> with a token -> *Create a token*. On Android, a link inside an older version of a local file | GitHub's fine-grained token page, named RepoLens RTL, with Contents, Pull requests, Issues and Gists on *Read and write*; the link opens its file (in the branch, or the local file) | not run |
+
+## A clone from the accounts window (P5.13)
+
+Windows, the MSI of this commit or the next release, signed in to GitHub with a private repository ([report](reports/2027-01-02-p5.13.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-674 | Accounts -> the account's list -> *Add* on a private repository | The window closes, the bar counts to 100%, then says *Opening …*, then the repository opens with its README | not run |
+| MT-675 | The same with a large repository; *Cancel* while it counts, and again while it says *Opening …* | The bar goes at once and *Cloning … was cancelled* shows; the repository is not in the list; adding it again works | not run |
+| MT-676 | *Update all*, then close the repositories panel (or narrow the window) while it runs; press F5 on a repository | The update ends with its message, and the bar does not stay | not run |

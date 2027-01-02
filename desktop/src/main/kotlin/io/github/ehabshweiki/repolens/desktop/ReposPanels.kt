@@ -127,7 +127,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                 }
             }
             IconButton(onClick = { ask = NameAsk.NewFolder(null) }) { Icon(Icons.Filled.CreateNewFolder, tr("مجلد جديد…", "New folder…")) }
-            IconButton(onClick = { scope.launch { model.updateAll() } }, enabled = model.progress == null && model.state.repos.isNotEmpty()) {
+            IconButton(onClick = { model.startUpdateAll() }, enabled = model.progress == null && model.state.repos.isNotEmpty()) {
                 Icon(Icons.Filled.Sync, tr("تحديث الكل", "Update all"))
             }
         }
@@ -150,7 +150,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                         listOf(
                             androidx.compose.foundation.ContextMenuItem(if (open) tr("طيّ", "Collapse") else tr("فتح", "Expand")) { model.toggleRepoFolder(f.folder.id) },
                             // مستودعات هذا المجلد وحدها (P5.12، كأندرويد)
-                            androidx.compose.foundation.ContextMenuItem(tr("تحديث مستودعات المجلد", "Update this folder's repositories")) { scope.launch { model.updateAll(f.folder.id) } },
+                            androidx.compose.foundation.ContextMenuItem(tr("تحديث مستودعات المجلد", "Update this folder's repositories")) { model.startUpdateAll(f.folder.id) },
                             androidx.compose.foundation.ContextMenuItem(tr("إعادة التسمية…", "Rename…")) { ask = NameAsk.Rename(f.folder) },
                             androidx.compose.foundation.ContextMenuItem(tr("إزالة المجلد (تبقى مستودعاته)…", "Remove folder (keeps its repositories)…")) { removing = f.folder },
                         )
@@ -295,7 +295,7 @@ private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch
     val scope = rememberCoroutineScope()
     val selected = r.id == model.selectedId
     ContextMenuArea(items = {
-        repoMenu(model, r, onUpdate = { scope.launch { model.update() } }, onBranch = onBranch, onNewFolder = onNewFolder) {
+        repoMenu(model, r, onUpdate = { model.startUpdate() }, onBranch = onBranch, onNewFolder = onNewFolder) {
             scope.launch { model.storageDetails(r) }
         }
     }) {
@@ -340,7 +340,7 @@ private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch
                 }
             }
             if (selected) {
-                IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, tr("تحديث (F5)", "Update (F5)")) }
+                IconButton(onClick = { model.startUpdate() }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, tr("تحديث (F5)", "Update (F5)")) }
                 IconButton(onClick = { model.removeFor = r.id }) { Icon(Icons.Filled.Delete, tr("حذف المستودع…", "Delete repository…")) }
             }
         }

@@ -459,7 +459,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         val loc = model.location
         when (s) {
             Shortcut.HELP -> helpOpen = true
-            Shortcut.UPDATE -> scope.launch { model.update() }
+            Shortcut.UPDATE -> model.startUpdate()
             Shortcut.FOCUS_LINK -> runCatching { focus.link.requestFocus() }
             Shortcut.SEARCH_NAMES, Shortcut.SEARCH_TEXT -> {
                 if (model.selected == null) return false
@@ -521,7 +521,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             perform(s)
         }) {
             TopBar(
-                onAdd = { url, branch, shallow, accountId -> scope.launch { model.add(url, branch, shallow, accountId) } },
+                onAdd = { url, branch, shallow, accountId -> model.startAdd(url, branch, shallow, accountId) },
                 accounts = model.state.accounts,
                 busy = model.progress != null,
                 focus = focus,

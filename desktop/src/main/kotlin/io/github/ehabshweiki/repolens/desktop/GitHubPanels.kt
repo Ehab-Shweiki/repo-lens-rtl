@@ -241,7 +241,7 @@ fun AccountContent(model: DesktopModel, job: Job?, onJob: (Job) -> Unit, onClose
                         r.description?.let { Text(it, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(it)), color = MaterialTheme.colorScheme.onSurfaceVariant) }
                     }
                     // يُستنسخ بهذا الحساب ويُربط به
-                    TextButton(onClick = { scope.launch { model.add(r.cloneUrl, accountId = shown.id) }; onClose() }, enabled = !isAdded && model.progress == null) {
+                    TextButton(onClick = { model.startAdd(r.cloneUrl, accountId = shown.id); onClose() }, enabled = !isAdded && model.progress == null) {
                         Text(if (isAdded) tr("مضاف", "Added") else tr("استنساخ", "Clone"))
                     }
                 }

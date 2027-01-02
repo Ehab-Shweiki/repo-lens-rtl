@@ -6,6 +6,12 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.13 A clone from the accounts window no longer hangs
+
+- **Windows:** adding a repository from the accounts window no longer stays at *100%* with *Cancel* doing
+  nothing. The window's closing cancelled the wait for the clone. Clones and updates now run apart from any
+  window, the bar says *Opening…* once the download is over, and *Cancel* works.
+
 ## [0.3.6] - 2027-01-02
 
 Published by the release workflow when the commit that raised `versionName` reached the

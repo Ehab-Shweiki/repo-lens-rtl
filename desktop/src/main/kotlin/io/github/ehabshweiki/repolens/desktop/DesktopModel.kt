@@ -92,8 +92,10 @@ import io.github.ehabshweiki.repolens.core.TextMatcher
 import io.github.ehabshweiki.repolens.core.ViewSettings
 import io.github.ehabshweiki.repolens.core.Workspace
 import io.github.ehabshweiki.repolens.core.normalizeRepoUrl
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.isActive
@@ -531,6 +533,41 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     /** للاستنساخ الذي تُرك بعد «إلغاء»: يعمل خارج نطاق الواجهة حتى يتوقف. */
     private val abandoned = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+    /**
+     * نطاق الاستنساخ والتحديث (P5.13): للنموذج لا لنافذة أو لوحة. كانت الإضافة من نافذة الحسابات تبدأ في نطاق
+     * النافذة ثم تُغلق النافذة، فيُلغى انتظار الاستنساخ في منتصفه: يبقى شريط التقدّم عند 100% بلا نهاية، ولا يُضاف
+     * المستودع، ولا يجد «إلغاء» ما يوقفه. ما يبدأ هنا لا يوقفه إلا «إلغاء» أو إغلاق التطبيق.
+     */
+    internal var jobs: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** للاختبار: يجري في خيط الاستنساخ قبل أن يبدأ، ليُمسك الاستنساخ جارياً ما شاء الاختبار. */
+    internal var beforeClone: () -> Unit = {}
+
+    /** للاختبار: ينتظر كل استنساخ تُرك حتى يتوقف ويُحذف ما نزل منه. */
+    internal suspend fun settleAbandoned() {
+        abandoned.coroutineContext[Job]?.children?.toList()?.forEach { it.join() }
+    }
+
+    /** [add] في نطاق النموذج، فلا يتوقف بإغلاق ما بدأه. */
+    fun startAdd(raw: String, branch: String? = null, shallow: Boolean = false, accountId: String? = null): Job =
+        jobs.launch { add(raw, branch, shallow, accountId) }
+
+    /** [update] في نطاق النموذج. */
+    fun startUpdate(): Job = jobs.launch { update() }
+
+    /** [updateAll] في نطاق النموذج. */
+    fun startUpdateAll(folderId: String? = null): Job = jobs.launch { updateAll(folderId) }
+
+    /**
+     * ينهي شريط التقدّم. ما أرسله JGit من تقدّم قبل هذا يجري أولاً (في الاختبار يُنتظر من خيط آخر)، ثم لا يرسم شيئاً
+     * بعد أن رفع المستدعي علَمه، فلا يعود «…100%» بعد انتهاء العملية (P5.13).
+     */
+    private fun endProgress() {
+        if (!SwingUtilities.isEventDispatchThread()) runCatching { SwingUtilities.invokeAndWait {} }
+        progress = null
+        cancellable = false
+    }
+
     /** يوقف الاستنساخ أو التحديث الجاري، كزرّ «إلغاء» في أندرويد. */
     fun cancelOperation() {
         if (progress != null && cancellable) {
@@ -576,6 +613,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val work = abandoned.async {
             runCatching {
                 // المستودع الخاص: برمز حسابه وحده، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
+                beforeClone()
                 val repo = withGit(url, account) { creds ->
                     dir.deleteRecursively()
                     GitRepo.clone(
@@ -583,6 +621,8 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
                         monitor = Progress({ p -> SwingUtilities.invokeLater { if (!stop) progress = tr("يُستنسخ ${entry.name}: $p", "Cloning ${entry.name}: $p") } }) { stop || cancelRequested },
                     )
                 }
+                // ما بعد الشبكة: يُقال أنه يُفتح، لا تبقى 100% كأن الجلب لم ينته
+                SwingUtilities.invokeLater { if (!stop) progress = tr("يُفتح ${entry.name}…", "Opening ${entry.name}…") }
                 // الفرع ومحتواه يُقرآن هنا، لا في خيط الواجهة بعد انتهاء الاستنساخ
                 val head = chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
                 runCatching { repo.listDir(head, "") }
@@ -590,13 +630,26 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             }
         }
         val abandon = CompletableDeferred<Unit>().also { abandonClone = it }
-        val result = select {
-            work.onAwait { it }
-            abandon.onAwait { null }
+        val result: Result<Pair<GitRepo, String>>? = try {
+            select {
+                work.onAwait { it }
+                abandon.onAwait { null }
+            }
+        } catch (e: CancellationException) {
+            // من ينتظر أُلغي (أُغلق التطبيق): لا يبقى التقدّم معلّقاً، وما نزل يُحذف حين يتوقف الاستنساخ (P5.13)
+            stop = true
+            endProgress()
+            cancelRequested = false
+            work.invokeOnCompletion {
+                runCatching { work.getCompleted().getOrNull()?.first?.close() }
+                dir.deleteRecursively()
+            }
+            throw e
+        } finally {
+            abandonClone = null
         }
-        abandonClone = null
-        progress = null
-        cancellable = false
+        stop = true
+        endProgress()
         if (result == null) {
             // أُلغي: الواجهة تعود الآن، وما نزل يُحذف حين يتوقف الاستنساخ
             stop = true
@@ -630,9 +683,14 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         cancelRequested = false
         cancellable = true
         progress = tr("يُحدَّث ${entry.name}…", "Updating ${entry.name}…")
-        val result = fetchRecord(entry.id, unseen = false) { p -> SwingUtilities.invokeLater { progress = tr("يُحدَّث ${entry.name}: $p", "Updating ${entry.name}: $p") } }
-        progress = null
-        cancellable = false
+        var done = false
+        val result = try {
+            fetchRecord(entry.id, unseen = false) { p -> SwingUtilities.invokeLater { if (!done) progress = tr("يُحدَّث ${entry.name}: $p", "Updating ${entry.name}: $p") } }
+        } finally {
+            // ولو أُلغي من ينتظر: لا يبقى شريط التقدّم (P5.13)
+            done = true
+            endProgress()
+        }
         if (result.isFailure && cancelRequested) {
             cancelRequested = false
             message = tr("أُلغي تحديث ${entry.name}.", "Updating ${entry.name} was cancelled.")
@@ -671,23 +729,28 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         var changed = 0
         var failed = 0
         var done = 0
-        for ((i, id) in ids.withIndex()) {
-            if (cancelRequested) break
-            val name = state.repo(id)?.name ?: continue
-            progress = tr("يُحدَّث ${i + 1} من ${ids.size}: $name…", "Updating ${i + 1} of ${ids.size}: $name…")
-            val r = fetchRecord(id, unseen = id != selectedId) { p -> SwingUtilities.invokeLater { progress = tr("يُحدَّث ${i + 1} من ${ids.size}: $name: $p", "Updating ${i + 1} of ${ids.size}: $name: $p") } }
-            if (cancelRequested) break
-            done++
-            r.onSuccess { if (it != null) changed++ }.onFailure { failed++ }
-            if (r.getOrNull() != null && id == selectedId) {
-                load()
-                readChecked = null
-                if (showHistory) loadHistory()
-                revision++
+        var over = false
+        try {
+            for ((i, id) in ids.withIndex()) {
+                if (cancelRequested) break
+                val name = state.repo(id)?.name ?: continue
+                progress = tr("يُحدَّث ${i + 1} من ${ids.size}: $name…", "Updating ${i + 1} of ${ids.size}: $name…")
+                val r = fetchRecord(id, unseen = id != selectedId) { p -> SwingUtilities.invokeLater { if (!over) progress = tr("يُحدَّث ${i + 1} من ${ids.size}: $name: $p", "Updating ${i + 1} of ${ids.size}: $name: $p") } }
+                if (cancelRequested) break
+                done++
+                r.onSuccess { if (it != null) changed++ }.onFailure { failed++ }
+                if (r.getOrNull() != null && id == selectedId) {
+                    load()
+                    readChecked = null
+                    if (showHistory) loadHistory()
+                    revision++
+                }
             }
+        } finally {
+            // ولو أُلغي من ينتظر: لا يبقى شريط التقدّم (P5.13)
+            over = true
+            endProgress()
         }
-        progress = null
-        cancellable = false
         val stopped = cancelRequested
         cancelRequested = false
         message = listOfNotNull(
