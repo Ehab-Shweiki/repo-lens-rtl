@@ -2,7 +2,7 @@
 
 # ADR-0018 - The next Windows app is native: Rust with Tauri 2 over WebView2, the same viewer, the screens in TypeScript
 
-Status: **proposed** (2027-01-02). Waits for the owner's go-ahead before [P6.1](../roadmap/phase-6-native-windows.md#p61).
+Status: **accepted** (2027-01-02, the owner's go-ahead: "I approve ADR-0018, start with step P6.1"). [P6.1](../roadmap/phase-6-native-windows.md#p61) is being built; from it the Compose app is called **RepoLens RTL Classic** and both Windows installers are attached to each release, side by side.
 When accepted, it replaces [ADR-0009](0009-desktop-compose-and-jcef.md) for Windows once phase 6 reaches its
 exit criteria; until then the Compose app stays the Windows app and is fixed as before.
 

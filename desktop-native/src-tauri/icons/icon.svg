@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- أيقونة أندرويد نفسها (ic_launcher_foreground.xml على ic_launcher_background): ورقة بأسطر محاذاة لليمين،
+     وشرائط المقارنة في الهامش. منها تُولَّد ملفات الأيقونة: npx tauri icon src-tauri/icons/icon.svg -->
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="18 18 72 72">
+  <rect x="18" y="18" width="72" height="72" rx="16" fill="#1E293B"/>
+  <path fill="#F8FAFC" d="M36,28h28l10,10v42a4,4 0,0 1,-4 4H36a4,4 0,0 1,-4 -4V32a4,4 0,0 1,4 -4z"/>
+  <path fill="#CBD5E1" d="M64,28v10h10z"/>
+  <path fill="#334155" d="M44,44h22v4H44zM50,53h16v4H50zM40,62h26v4H40zM54,71h12v4H54z"/>
+  <path fill="#2EA043" d="M69,52h4v6h-4z"/>
+  <path fill="#F85149" d="M69,61h4v6h-4z"/>
+  <path fill="#1B81A8" d="M69,70h4v6h-4z"/>
+</svg>

@@ -149,7 +149,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlin.system.exitProcess
 
-const val APP_TITLE = "RepoLens RTL"
+const val APP_TITLE = "RepoLens RTL Classic"
 
 fun main(args: Array<String>) {
     val base = DesktopDirs.current()

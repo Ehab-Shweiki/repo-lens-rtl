@@ -1,0 +1,21 @@
+{
+  "name": "repo-lens-rtl-native",
+  "private": true,
+  "version": "0.0.0",
+  "description": "RepoLens RTL for Windows: Tauri 2 over WebView2, the same viewer as Android (ADR-0018)",
+  "type": "module",
+  "scripts": {
+    "ui": "node tools/build-ui.mjs",
+    "typecheck": "tsc --noEmit -p .",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "RepoLens RTL",
+  "version": "0.3.6",
+  "identifier": "io.github.ehabshweiki.repolens",
+  "build": {
+    "frontendDist": "../dist",
+    "beforeBuildCommand": "npm run ui",
+    "beforeDevCommand": "npm run ui"
+  },
+  "app": {
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "publisher": "Ehab Shweiki",
+    "shortDescription": "Read and compare Markdown in git repositories, right to left",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": { "type": "downloadBootstrapper" },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

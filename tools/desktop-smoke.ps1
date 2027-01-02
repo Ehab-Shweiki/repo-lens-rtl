@@ -17,6 +17,7 @@ param(
     [string]$Installed = "",
     [string]$NetLog = ""
 )
+. (Join-Path $PSScriptRoot "windows-measure.ps1")
 $repo = (Get-Location).Path
 # مسار مطلق: مهمة Gradle تعمل من مجلد desktop
 $shot = Join-Path $repo $Out
@@ -37,18 +38,31 @@ if ($Installed) {
     $msiLog = Join-Path (Split-Path $shot) "msi-install.log"
     $p = Start-Process msiexec.exe -ArgumentList "/i `"$msi`" /qn /norestart /l*v `"$msiLog`"" -Wait -PassThru
     if ($p.ExitCode -ne 0) { Write-Host "::error::the installer exited with $($p.ExitCode) (see $msiLog)"; exit 1 }
-    $exe = Join-Path $env:LOCALAPPDATA "RepoLens RTL\RepoLensRTL.exe"
+    # اسم Classic من P6.1: «RepoLens RTL» لتطبيق Tauri
+    $exe = Join-Path $env:LOCALAPPDATA "RepoLens RTL Classic\RepoLensRTLClassic.exe"
     if (-not (Test-Path $exe)) {
-        $found = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Filter RepoLensRTL.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+        $found = Get-ChildItem -Path $env:LOCALAPPDATA, $env:ProgramFiles -Filter RepoLensRTLClassic.exe -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
         Write-Host "::error::not installed at $exe (found: $($found.FullName))"; exit 1
     }
     Write-Host "installed: $exe"
     # البرنامج المثبَّت نافذة بلا طرفية: أسطر الفحص تُنسخ إلى ملف
     $log = Join-Path $env:RUNNER_TEMP ("smoke-installed-" + [guid]::NewGuid() + ".log")
     $env:REPO_LENS_SMOKE_LOG = $log
+    # القياس (P6.1) كما في native-smoke.ps1: من بدء العملية إلى سطر الفحص الأول (README مرسوماً، بعد فكّ Chromium
+    # في أول تشغيل)، وذاكرة شجرة العمليات عندئذ
+    $measure = [ordered]@{ msiMB = [math]::Round((Get-Item $msi).Length / 1MB, 1); installedMB = Measure-Folder (Split-Path $exe) }
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process -FilePath $exe -ArgumentList @("--smoke", "`"$repo`"", $Path, "`"$shot`"") -PassThru
     $null = $p.Handle
-    if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "::error::the installed app did not finish"; exit 1 }
+    while (-not $p.HasExited -and $sw.Elapsed.TotalMinutes -lt 10) {
+        if (-not $measure.Contains("firstStartToReadmeMs") -and (Test-Path $log) -and (Select-String -Path $log -Pattern '^SMOKE \{' -Quiet)) {
+            $measure.firstStartToReadmeMs = $sw.ElapsedMilliseconds
+            $measure.memoryWithReadme = Measure-Tree $p.Id
+        }
+        Start-Sleep -Milliseconds 50
+    }
+    if (-not $p.HasExited) { $p.Kill(); Write-Host "::error::the installed app did not finish"; exit 1 }
+    $measure.dataMB = Measure-Folder $env:REPO_LENS_HOME
     $code = $p.ExitCode
     Remove-Item Env:REPO_LENS_SMOKE_LOG
     $lines = if (Test-Path $log) { Get-Content $log -Encoding utf8 } else { @() }
@@ -179,11 +193,12 @@ if ($find) {
 if ($Installed) {
     # التشغيل العادي، كما من قائمة ابدأ: تظهر النافذة ولا يُكتب startup-error.txt. سقط 0.3.5 هنا (java.net.http غائبة
     # عن بيئة Java المقلَّصة) والفحص أعلاه ناجح، لأنه يخرج قبل ذلك الجزء
-    $env:REPO_LENS_HOME = Join-Path $env:RUNNER_TEMP ("repo-lens-start-" + [guid]::NewGuid())
+    # بيانات الفحص نفسها: Chromium مفكوك من قبل، فهو تشغيل لاحق لا أول
     $startLog = Join-Path $env:RUNNER_TEMP ("start-installed-" + [guid]::NewGuid() + ".log")
     $env:REPO_LENS_SMOKE_LOG = $startLog
     Remove-Item Env:REPO_LENS_CEF_ARGS -ErrorAction SilentlyContinue
     $errorFile = Join-Path $env:REPO_LENS_HOME "startup-error.txt"
+    $sw = [Diagnostics.Stopwatch]::StartNew()
     $p = Start-Process -FilePath $exe -PassThru
     $null = $p.Handle
     $started = $false
@@ -191,7 +206,13 @@ if ($Installed) {
     while ((Get-Date) -lt $deadline) {
         if ((Test-Path $startLog) -and (Select-String -Path $startLog -Pattern '^STARTED ' -Quiet)) { $started = $true; break }
         if ((Test-Path $errorFile) -or $p.HasExited) { break }
-        Start-Sleep -Seconds 2
+        Start-Sleep -Milliseconds 50
+    }
+    if ($started) {
+        $measure.laterStartToWindowMs = $sw.ElapsedMilliseconds
+        Start-Sleep -Seconds 8
+        if (-not $p.HasExited) { $measure.memoryIdle = Measure-Tree $p.Id }
+        Save-Screen (Join-Path (Split-Path $shot) "classic-start.png")
     }
     Remove-Item Env:REPO_LENS_SMOKE_LOG
     $exited = $p.HasExited
@@ -215,4 +236,5 @@ if ($Installed) {
     if ($p.ExitCode -ne 0) { Write-Host "::error::uninstalling exited with $($p.ExitCode)"; exit 1 }
     if (Test-Path $exe) { Write-Host "::error::still there after uninstalling: $exe"; exit 1 }
     Write-Host "ok: installed, ran and uninstalled"
+    Write-Measure (Join-Path (Split-Path $shot) "measure-classic.json") "RepoLens RTL Classic (Compose, Chromium)" $measure
 }

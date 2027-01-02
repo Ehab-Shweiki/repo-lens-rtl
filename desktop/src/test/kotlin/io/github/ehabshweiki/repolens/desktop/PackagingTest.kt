@@ -20,6 +20,26 @@ import java.nio.file.Files
 
 /** الحزمة (P5.6): سياسات Chrome لـ Chromium المضمَّن، وعنوان حسابات Google المحجوز. */
 class PackagingTest {
+    /**
+     * «RepoLens RTL Classic» (P6.1): اسم جديد ومجلد برنامج جديد، ومعرّف الترقية ومجلد البيانات كما كانا، فيحلّ
+     * مثبّته محلّ 0.3.6 ويقرأ مستودعاته. و«RepoLens RTL» لتطبيق Tauri الذي يُثبَّت بجانبه.
+     */
+    @Test
+    fun theClassicNameKeepsTheUpgradeCodeAndTheData() {
+        val gradle = File("build.gradle.kts").readText()
+        assertTrue(gradle.contains("packageName = \"RepoLensRTLClassic\""))
+        assertTrue(gradle.contains("installationPath = \"RepoLens RTL Classic\""))
+        assertTrue(gradle.contains("menuGroup = \"RepoLens RTL Classic\""))
+        assertTrue(gradle.contains("upgradeUuid = \"6f3f0b0e-4e7a-4d61-9a0f-6c7f3c1d2a51\""))
+        assertEquals("RepoLens RTL Classic", APP_TITLE)
+        assertEquals("RepoLensRTL", DesktopDirs.APP)
+        assertEquals("Software\\RepoLensRTL\\ChromiumPolicies", ChromiumPolicies.WINDOWS_KEY)
+        // وتطبيق Tauri باسم آخر ومعرّف آخر: لا يأخذ مجلد Classic ولا بياناته
+        val tauri = File("../desktop-native/src-tauri/tauri.conf.json").readText()
+        assertTrue(tauri.contains("\"productName\": \"RepoLens RTL\""))
+        assertTrue(tauri.contains("\"identifier\": \"io.github.ehabshweiki.repolens\""))
+    }
+
     @Test
     fun policiesTurnOffSignInTheSearchEngineAndTheAiMode() {
         val json = Json.parseToJsonElement(ChromiumPolicies.json()).jsonObject

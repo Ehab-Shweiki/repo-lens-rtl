@@ -6,6 +6,16 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P6.1 The Windows app in Tauri, first step; the old app is RepoLens RTL Classic
+
+- **Windows:** a new app, built with Tauri over WebView2 (the Chromium that comes with Windows) and the same
+  viewer as Android: it opens a folder and draws its README, right to left, in Arabic or English, light or dark,
+  with the colours of the Android app. Its installer `repo-lens-rtl-<version>.exe` installs it for the user,
+  without an administrator. It is the first step of [phase 6](docs/roadmap/phase-6-native-windows.md).
+- **Windows:** the current app is now called *RepoLens RTL Classic*, `repo-lens-rtl-classic-<version>.msi`,
+  installed in `%LOCALAPPDATA%\RepoLens RTL Classic`; it updates 0.3.6 in place and keeps its data. Both
+  installers are attached to each release.
+
 ### P4.58 Import a folder
 
 - **Both apps:** import a repository from a folder on the device. A folder with a git repository is read

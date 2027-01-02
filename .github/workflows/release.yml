@@ -91,19 +91,25 @@ jobs:
         with:
           name: repo-lens-rtl
           path: out
-      # مثبّت ويندوز (P5.6) من عمل desktop في build.yml: ملف MSI وحده من بين صور الفحص
+      # مثبّتا ويندوز من build.yml: Classic (MSI، مهمة desktop، P5.6) وتطبيق Tauri (exe، مهمة desktop-native، P6.1)،
+      # وحدهما من بين صور الفحص وقياساته
       - uses: actions/download-artifact@v4
         with:
           name: repo-lens-rtl-windows
           path: windows
+      - uses: actions/download-artifact@v4
+        with:
+          name: repo-lens-rtl-windows-native
+          path: windows-native
       - name: Notes and checksums
         env:
           VERSION: ${{ needs.check.outputs.version }}
         run: |
           bash tools/release-check.sh "$VERSION" --skip-tag --body out/notes.md
-          cp "windows/repo-lens-rtl-$VERSION.msi" out/
+          cp "windows/repo-lens-rtl-classic-$VERSION.msi" out/
+          cp "windows-native/repo-lens-rtl-$VERSION.exe" out/
           cd out
-          sha256sum *.apk *.msi | tee sha256sums.txt
+          sha256sum *.apk *.msi *.exe | tee sha256sums.txt
       - name: Delete the release being replaced
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.replace }}
         env:
@@ -120,5 +126,6 @@ jobs:
           files: |
             out/*.apk
             out/*.msi
+            out/*.exe
             out/sha256sums.txt
           fail_on_unmatched_files: true

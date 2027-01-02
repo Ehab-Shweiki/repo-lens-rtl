@@ -153,10 +153,11 @@ jobs:
       - name: Smoke, installed
         run: ./tools/desktop-smoke.ps1 -Installed (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi).FullName -Out out/desktop-readme-installed.png -NetLog out/netlog-installed.json
 
+      # «RepoLens RTL Classic» من P6.1: repo-lens-rtl-<الإصدار>.exe لتطبيق Tauri (مهمة desktop-native)
       - name: Installer, named by version
         run: |
           $v = (Select-String -Path app/build.gradle.kts -Pattern 'versionName\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-          Copy-Item (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi).FullName "out/repo-lens-rtl-$v.msi"
+          Copy-Item (Get-ChildItem desktop/build/compose/binaries/main/msi/*.msi).FullName "out/repo-lens-rtl-classic-$v.msi"
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -164,3 +165,68 @@ jobs:
           name: repo-lens-rtl-windows
           path: out/*
 
+  # تطبيق ويندوز الأصلي (المرحلة 6، ADR-0018): Tauri 2 فوق WebView2 والعارض نفسه. اختبارات Rust، ثم مثبّت NSIS
+  # للمستخدم وحده، يُثبَّت بلا أسئلة ويُفحص البرنامج المثبَّت نفسه: README هذا المستودع مرسوماً من اليمين في أول
+  # تشغيل وفي تشغيل لاحق، ثم التشغيل العادي، ثم الإزالة. ويُقاس كما يُقاس Classic في مهمة desktop (ملخّص الخطوة).
+  desktop-native:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            desktop-native/package-lock.json
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-native/src-tauri -> target
+
+      - name: Web viewer build
+        working-directory: web
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+
+      # dist/ قبل اختبارات Rust: tauri::generate_context! يقرأ الواجهة عند البناء
+      - name: Screens
+        working-directory: desktop-native
+        run: |
+          npm ci --no-audit --no-fund
+          npm run typecheck
+          npm run ui
+
+      - name: Rust tests
+        working-directory: desktop-native/src-tauri
+        run: cargo test --locked
+
+      # الإصدار من versionName كما في Classic وأندرويد: tauri.conf.json يُكمَّل بملف إعداد فيه الإصدار وحده
+      - name: Installer
+        working-directory: desktop-native
+        run: |
+          $v = (Select-String -Path ../app/build.gradle.kts -Pattern 'versionName\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          $config = Join-Path $env:RUNNER_TEMP "version.json"
+          Set-Content -Path $config -Value (@{ version = $v } | ConvertTo-Json) -Encoding utf8
+          npx tauri build --bundles nsis --config $config
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          New-Item -ItemType Directory -Force ../out | Out-Null
+          Copy-Item (Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe).FullName "../out/repo-lens-rtl-$v.exe"
+
+      - name: Smoke, installed
+        run: ./tools/native-smoke.ps1 -Setup (Get-ChildItem out/repo-lens-rtl-*.exe).FullName -OutDir out
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repo-lens-rtl-windows-native
+          path: |
+            out/*
+            !out/*.webview
+            !out/*.webview/**

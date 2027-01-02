@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" data-palette="blue" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- أوامر التطبيق عبر ipc: (و http://ipc.localhost في WebView2)؛ الصفحة والعارض من أصل التطبيق نفسه -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self' ipc: http://ipc.localhost">
+<title>RepoLens RTL</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="titles">
+    <h1 id="title">RepoLens RTL</h1>
+    <p id="subtitle" class="subtitle"></p>
+  </div>
+  <div class="actions">
+    <button id="open" class="filled" type="button"></button>
+    <span class="select"><select id="palette" class="tonal" aria-label=""></select></span>
+    <button id="theme" class="tonal" type="button"></button>
+    <button id="lang" class="text" type="button"></button>
+  </div>
+</header>
+<main class="body">
+  <section id="empty" class="card">
+    <p id="emptyText"></p>
+    <p id="error" class="error" hidden></p>
+  </section>
+  <iframe id="viewer" src="viewer/viewer.html" hidden></iframe>
+</main>
+<script type="module" src="main.js"></script>
+</body>
+</html>

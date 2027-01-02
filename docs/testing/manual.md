@@ -1442,3 +1442,14 @@ Android, and Windows ([report](reports/2027-01-02-p4.58.md)).
 | MT-681 | Android: import a folder that holds a git repository (cloned by another app, such as Termux or MGit), with an `origin` on GitHub; commit in it, then *Update* | Its branches and commits are shown, *Open on GitHub* works; the new commit comes with *Update*; uncommitted files are not shown | not run |
 | MT-682 | Windows: import a folder from the folder button, another by dragging it onto the window, and a third by pasting its path (copied with quotes from Explorer) in the link field | The three are added and opened; the same folder a second time says it is already imported | not run |
 | MT-683 | Both: move or delete an imported folder (or take back its permission in Android's settings), then *Update*; then remove the repository | A message says the folder is missing or can't be read, and the copy stays; removing it leaves the folder itself untouched | not run |
+
+## The Windows app in Tauri (P6.1)
+
+Windows ([report](reports/2027-01-02-p6.1.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-684 | Install `repo-lens-rtl-<version>.exe` from the release (SmartScreen: *More info* -> *Run anyway*), start *RepoLens RTL* from the Start menu, *Open folder* -> a folder holding a git repository with an Arabic README | No administrator asked for; the README of the last commit is drawn right to left, with its images; the bar shows the folder's name, branch and commit | not run |
+| MT-685 | In the same window: *English*, then *Dark*, then each colour in the list; close and start it again | The bar turns left to right and its words change; the Arabic file stays right to left; dark and each palette colour the bar and the links; after the restart the same choice and the same folder come back | not run |
+| MT-686 | With 0.3.6 installed and used (repositories, notes, an account), install `repo-lens-rtl-classic-<version>.msi` | *RepoLens RTL Classic* replaces 0.3.6 (one entry in *Installed apps*), its Start menu entry and window title say *Classic*, and the repositories, notes and account are all there | not run |
+| MT-687 | Remove *RepoLens RTL* from *Installed apps* (leave *Delete the application data* unticked), then check *RepoLens RTL Classic* still starts | The Tauri app is gone from `%LOCALAPPDATA%\\RepoLens RTL`; the Classic app and its data are untouched | not run |

@@ -101,10 +101,12 @@ compose.desktop {
         jvmArgs += jcefJvmArgs
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Deb)
-            packageName = "RepoLensRTL"
+            // «RepoLens RTL Classic» (P6.1): الاسم «RepoLens RTL» لتطبيق Tauri (المرحلة 6) الذي يُثبَّت بجانبه.
+            // معرّف الترقية ومجلد البيانات كما كانا، فيحلّ مثبّت Classic محلّ 0.3.6 ويقرأ بياناته
+            packageName = "RepoLensRTLClassic"
             packageVersion = rootProject.file("app/build.gradle.kts").readLines()
                 .first { "versionName" in it }.substringAfter('"').substringBefore('"')
-            description = "RepoLens RTL"
+            description = "RepoLens RTL Classic"
             vendor = "Ehab Shweiki"
             // بيئة Java مقلَّصة (P5.6): runtimeModules أدناه، ويفحصها checkRuntimeModules قبل كل حزمة
             modules(*runtimeModules.toTypedArray())
@@ -123,8 +125,9 @@ compose.desktop {
                 // في JDK 17 لا يضيف حذف المجلد الوسيط (فحص b807b49).
                 // الاسم الجديد (ADR-0011، ADR-0012): معرّف الترقية لم يتغيّر، فيُزيل المثبّتُ الجديد البرنامجَ القديم
                 // من «Docs RTL Reader» ويضع الجديد هنا؛ والبيانات تبدأ من جديد في RepoLensRTL
-                installationPath = "RepoLens RTL"
-                menuGroup = "RepoLens RTL"
+                // ومن P6.1 في %LOCALAPPDATA%\RepoLens RTL Classic، وقائمة ابدأ باسمه
+                installationPath = "RepoLens RTL Classic"
+                menuGroup = "RepoLens RTL Classic"
                 // ثابت لكل الإصدارات: به يعرف مثبّت ويندوز أن الإصدار الجديد تحديث للقديم
                 upgradeUuid = "6f3f0b0e-4e7a-4d61-9a0f-6c7f3c1d2a51"
             }

@@ -26,16 +26,20 @@
       `versionName`, a `versionCode` that did not go up, missing notes or missing
       headings, and a tag that already exists;
    2. builds as [build.yml](../../.github/workflows/build.yml) does (viewer tests, core tests, APKs; on
-      Windows the desktop's tests, its smoke runs and the MSI, installed and run once);
+      Windows the Classic app's tests, its smoke runs and the MSI, installed and run once; and the Tauri app's
+      tests and installer, installed and run);
    3. creates the tag `v<version>` and the release, with the notes as its text and
       `repo-lens-rtl-<version>.apk`, `repo-lens-rtl-<version>-debug.apk`,
-      `repo-lens-rtl-<version>.msi` (from P5.6) and `sha256sums.txt` attached (`docs-rtl-reader-*` up to
-      0.3.2, before the app's name changed: [ADR-0011](../adr/0011-app-name.md)).
+      `repo-lens-rtl-classic-<version>.msi` (the Compose app, *RepoLens RTL Classic*; `repo-lens-rtl-<version>.msi`
+      from P5.6 to 0.3.6), `repo-lens-rtl-<version>.exe` (the Tauri app, from P6.1) and `sha256sums.txt`
+      attached (`docs-rtl-reader-*` up to 0.3.2, before the app's name changed: [ADR-0011](../adr/0011-app-name.md)).
 
 Every push also builds the APKs without publishing ([build.yml](../../.github/workflows/build.yml)):
-the run's page has the artifact `repo-lens-rtl` (release APK, debug APK, bundle) and the artifact
-`repo-lens-rtl-windows` (the MSI, with the smoke runs' pictures and Chromium's network logs), kept
-90 days, for trying a build before its version is released.
+the run's page has the artifact `repo-lens-rtl` (release APK, debug APK, bundle), the artifact
+`repo-lens-rtl-windows` (the Classic MSI, with the smoke runs' pictures, Chromium's network logs and
+`measure-classic.json`) and the artifact `repo-lens-rtl-windows-native` (the Tauri app's installer, with its
+pictures, WebView2's network log and `measure-native.json`), kept 90 days, for trying a build before its
+version is released.
 
 A release is **never replaced**: a mistake gets the next version. The check runs the
 same way on your machine: `tools/release-check.sh 0.2.0 --skip-tag`.
@@ -52,14 +56,19 @@ by itself: `tools/release-needed.sh` still answers `false` while the tag exists,
 without deleting anything.
 
 <a id="windows"></a>
-## The Windows installer
+## The Windows installers
 
-`repo-lens-rtl-<version>.msi` installs the desktop app for the user alone, without an
-administrator, in `%LOCALAPPDATA%\RepoLens RTL` (`Docs RTL Reader` up to 0.3.2: the MSI of 0.3.3 removes
-that program and installs the new one, by the same upgrade id); the data stays in
+`repo-lens-rtl-classic-<version>.msi` installs the Compose app, *RepoLens RTL Classic*, for the user alone,
+without an administrator, in `%LOCALAPPDATA%\RepoLens RTL Classic` (`RepoLens RTL` up to 0.3.6, with the MSI
+`repo-lens-rtl-<version>.msi`; `Docs RTL Reader` up to 0.3.2: the MSI of 0.3.3 removes that program and installs
+the new one, by the same upgrade id); the data stays in
 `%LOCALAPPDATA%\RepoLensRTL` (`DocsRtlReader` up to 0.3.3: [ADR-0012](../adr/0012-every-name.md)) and is kept when the program is uninstalled. Its upgrade id never
 changes, so the MSI of a later version replaces the installed one. Windows compares the first three
 numbers of the version, so the same version cannot be installed over itself: uninstall it first.
+
+`repo-lens-rtl-<version>.exe` installs the Tauri app of [phase 6](../roadmap/phase-6-native-windows.md),
+*RepoLens RTL*, for the user alone, in `%LOCALAPPDATA%\RepoLens RTL`, beside the Classic app; `/S` installs it
+without questions. Removing it asks whether to delete its WebView2 data too; the Classic's data is not touched.
 
 The MSI is **not signed** unless the owner adds a code-signing certificate. Until then Windows'
 SmartScreen warns on its first run (*More info* → *Run anyway*). To sign it, add two secrets to the
@@ -70,7 +79,7 @@ repository (*Settings* -> *Secrets and variables* -> *Actions*):
 - `WINDOWS_CERT_PASSWORD`: its password.
 
 The `desktop` job then signs the MSI with `signtool` and a timestamp, and checks the signature,
-before it installs and runs it. The program inside the MSI (`RepoLensRTL.exe`) is not signed. A
+before it installs and runs it. The program inside the MSI (`RepoLensRTLClassic.exe`) is not signed, nor is the Tauri installer yet. A
 certificate must never be committed or given to a session.
 
 ## The notes file
