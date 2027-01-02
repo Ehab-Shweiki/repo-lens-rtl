@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2027-01-02 | ADR-0018 clarified | not changed | not changed | - | documents only: what the native app writes in Rust and in TypeScript, and its look, the Android app's | - |
+| this commit | 2027-01-02 | measure the desktop hosts | not changed | not changed | - | the packaged Compose app and the viewer in Electron 45.8.3, on Linux under Xvfb: on disk, first and later starts, the memory of the process tree (PSS); written in ADR-0018 | - |
+| `29aad94` | 2027-01-02 | ADR-0018 clarified | not changed | not changed | - | documents only: what the native app writes in Rust and in TypeScript, and its look, the Android app's | - |
 | `74a234a` | 2027-01-02 | records 0.3.6 | not changed | not changed | - | the release workflow green on `8e8c747`, the Windows job too; the released APK downloaded: its SHA-256 matches `sha256sums.txt`, signed CN=Docs RTL Reader sideload, package `io.github.ehabshweiki.docsreader`, versionCode 10, versionName 0.3.6, label RepoLens RTL | - |
 | `8e8c747` | 2027-01-02 | release 0.3.6 | not changed | not changed | - | records only; `tools/release-check.sh 0.3.6 --skip-tag` passes; CI green on every commit from `55e43dd` to `ac4b4fd`, the Windows `desktop` job too, which from `3a67277` also starts the installed app as a user does | - |
 | `ac4b4fd` | 2027-01-02 | P5.12 | 136 pass (unchanged) | 308 pass (4 new); desktop 85 pass (4 new) | not run (the emulator was not used) | MT-663 - MT-673 **not run** | [P5.12](2027-01-02-p5.12.md) |

@@ -22,6 +22,21 @@ for the language (Arabic, right to left), the display and speed.
 - **What would be ported.** `core/` (about 8,000 lines of Kotlin, 304 tests: git, accounts and sites, GitHub's
   API, comments, notes and their tracking, local files, uploads) and the desktop screens (about 12,900 lines of
   Compose). Android keeps `core/` in Kotlin either way.
+- **Measured on 2027-01-02** (Linux under Xvfb, 4 cores, software rendering for both; the same viewer files
+  and the project's README, 49 KB of Arabic with tables). PSS is the memory of the whole process tree with
+  shared pages counted once:
+
+  | | The Compose app (0.3.6, packaged) | The same viewer in Electron 45.8.3 |
+  | --- | --- | --- |
+  | On disk | 377 MB installed, then 360 MB of Chromium unpacked into the data folder on first start | 273 MB, and 14 MB of viewer files |
+  | First start | 5.6 s to an empty window (Chromium unpacked) | 0.56 s to the README drawn |
+  | Later starts | 1.6 s to an empty window | 0.17 - 0.26 s to the README drawn |
+  | Memory | about 700 MB idle (the JVM's process alone 457 MB, Chromium's seven helpers about 240 MB); about 810 MB with the README drawn | about 265 MB with the README drawn (Node's process 89 MB, Chromium's five helpers about 175 MB) |
+
+  So the weight is the JVM's process and the unpacked Chromium, not the browser engine. Tauri on Windows has no
+  JVM, no Node and no Chromium of its own; WebView2 runs Chromium's helpers as Electron does, so its memory
+  should stay near those helpers. That is measured on Windows in P6.1. For scale, VS Code's user installer
+  (Electron) is 261.9 MB (1.151.1), the 0.3.6 MSI 299.5 MB.
 - **Windows 10 and 11 ship WebView2** (Microsoft Edge's Chromium, the Evergreen runtime). An installer can bring
   its bootstrapper for a machine that lacks it.
 - Versions on 2027-01-02 (crates.io, NuGet): `tauri` 2.13.1 (its bundler makes MSI with WiX, and NSIS), `wry`

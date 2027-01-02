@@ -46,5 +46,6 @@ and checked on Windows in the `desktop` job of CI beside the Compose app.
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2027-01-02 | plan | [ADR-0018](../adr/0018-a-native-windows-app-in-rust-with-tauri.md) says what is Rust, what is TypeScript and why `core`'s Kotlin is not reused on Windows, and why the Compose app looks faded; P6.1 and the exit criteria take the Android app's look, through design values shared by both apps; no code |
+| this commit | 2027-01-02 | measure | the Compose app and the same viewer in Electron measured side by side (disk, start, memory of the process tree) and written in [ADR-0018](../adr/0018-a-native-windows-app-in-rust-with-tauri.md); WebView2 itself is left to P6.1, on Windows |
+| `29aad94` | 2027-01-02 | plan | [ADR-0018](../adr/0018-a-native-windows-app-in-rust-with-tauri.md) says what is Rust, what is TypeScript and why `core`'s Kotlin is not reused on Windows, and why the Compose app looks faded; P6.1 and the exit criteria take the Android app's look, through design values shared by both apps; no code |
 | `ec92e9f` | 2027-01-02 | plan | the plan and [ADR-0018](../adr/0018-a-native-windows-app-in-rust-with-tauri.md), proposed; no code |
