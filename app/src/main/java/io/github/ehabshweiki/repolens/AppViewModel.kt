@@ -7,6 +7,11 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.Uri
+import android.content.Intent
+import io.github.ehabshweiki.repolens.core.FolderImport
+import io.github.ehabshweiki.repolens.core.FolderSource
+import io.github.ehabshweiki.repolens.data.SafFolder
+import java.io.File
 import android.os.Build
 import android.provider.OpenableColumns
 import androidx.annotation.StringRes
@@ -852,6 +857,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * يستورد مجلداً اختير بـ SAF مستودعاً (P4.58): فيه git فيُستنسخ منه ويُحدَّث من commits فروعه، أو ملفات فقط
+     * فتُحفظ لقطة تتجدد عند كل تحديث تغيّر فيه شيء ([FolderImport]). إذن قراءته يُحفظ، ولا يُكتب فيه شيء.
+     */
+    fun importFolder(tree: Uri) {
+        val location = tree.toString()
+        _state.value.repos.firstOrNull { it.source?.location == location }?.let {
+            message(str(R.string.folder_already_imported, it.name))
+            return
+        }
+        val app = getApplication<Application>()
+        runCatching { app.contentResolver.takePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+        val id = newId()
+        val into = activeTab?.location.let { it as? Location.Folder }?.folderId?.takeIf { f -> _state.value.folders.any { it.id == f } }
+        val label = SafFolder.label(tree)
+        val entry = RepoEntry(
+            id = id, name = label.substringAfterLast('/').ifBlank { label }, url = location, branch = "", dirName = id,
+            addedAt = System.currentTimeMillis(), folder = into, source = FolderSource(location, git = false),
+        )
+        _state.update { it.copy(repos = it.repos + entry) }
+        repos.register(_state.value.repos)
+        val reporter = ProgressReporter { p -> updateOp(id) { it.copy(progress = p) } }
+        _operations.update { it + (id to Operation(OpKind.CLONE, reporter = reporter)) }
+        viewModelScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { repos.importFolder(entry, SafFolder.root(app, tree), importCache(id), reporter) }
+            }
+            _operations.update { it - id }
+            result.onSuccess { r ->
+                updateRepo(id) {
+                    it.copy(
+                        name = FolderImport.displayName(it.name, r.origin), branch = r.branch, lastFetchedAt = System.currentTimeMillis(),
+                        remote = r.origin?.let { o -> RemoteIdentity.parse(o) }, source = FolderSource(location, git = r.git),
+                    )
+                }
+                if (r.skipped.isNotEmpty()) message(str(R.string.folder_skipped, r.skipped.size, r.skipped.take(3).joinToString(", ")))
+                val tab = activeTab
+                if (tab?.location == Location.Home || (into != null && tab?.location == Location.Folder(into))) navigate(Location.Dir(id))
+            }.onFailure { e ->
+                _state.update { s -> s.copy(repos = s.repos.filterNot { it.id == id }) }
+                repos.register(_state.value.repos)
+                importCache(id).deleteRecursively()
+                runCatching { app.contentResolver.releasePersistableUriPermission(tree, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                if (reporter.cancelled || e is java.util.concurrent.CancellationException) message(str(R.string.cancelled))
+                else message(str(R.string.folder_import_failed, folderFailure(e)))
+            }
+        }
+    }
+
+    /** نسخة `.git` من مجلد مستورد بـ SAF (P4.58): مؤقتة، يُعاد بناؤها إن مُسحت. */
+    private fun importCache(id: String) = File(getApplication<Application>().cacheDir, "imports/$id")
+
+    /** سبب تعذّر استيراد مجلد أو تحديثه منه. */
+    private fun folderFailure(e: Throwable): String = when {
+        e is FolderImport.FolderGone && e.notGit -> str(R.string.folder_not_git)
+        e is FolderImport.FolderGone -> str(R.string.folder_gone)
+        else -> e.message ?: e.javaClass.simpleName
+    }
+
     /** يترك شاشة الإضافة: إلى ما قبلها، أو إلى قائمة المستودعات إن فُتحت في تبويب وحدها. */
     fun leaveAddRepo() {
         if (!back()) replace(Location.Home)
@@ -913,7 +977,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     val repo = repos.get(id) ?: error("repository not found")
                     // لا يجلب التحديث في الخلفية في المستودع نفسه في الأثناء
                     repos.exclusive(id) {
-                        val updates = withGit(entry.url, accountOf(entry)) { repo.fetch(credentials = it, monitor = reporter) }
+                        val source = entry.source
+                        // مستودع من مجلد على الجهاز: من المجلد، لا من الشبكة (P4.58)
+                        val updates = if (source != null) {
+                            FolderImport.refresh(repo, source, SafFolder.root(getApplication(), Uri.parse(source.location)), importCache(id), System.currentTimeMillis(), reporter).updates
+                        } else withGit(entry.url, accountOf(entry)) { repo.fetch(credentials = it, monitor = reporter) }
                         // ما جاء في الخلفية ولم يُرَ يُضَمّ إلى هذا التحديث، ويراه المستخدم الآن في الرسالة
                         repo.updateRecord(updates, entry.branch, repoEntry(id)?.lastUpdate, System.currentTimeMillis(), unseen = false)
                     }
@@ -1009,6 +1077,13 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) {
             repos.delete(entry)
             repos.register(_state.value.repos)
+            // مجلد مستورد (P4.58): تُترك قراءته، ونسخة `.git` المؤقتة تُحذف. المجلد نفسه لا يُمسّ
+            entry.source?.let { s ->
+                importCache(id).deleteRecursively()
+                if (_state.value.repos.none { it.source?.location == s.location }) {
+                    runCatching { getApplication<Application>().contentResolver.releasePersistableUriPermission(Uri.parse(s.location), Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                }
+            }
         }
     }
 
@@ -1025,6 +1100,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
      * فلم يبقَ المستودع ليُختار له حساب.
      */
     private suspend fun reportGitFailure(e: Throwable, url: String, account: HostAccount?, repoId: String? = null) {
+        if (e is FolderImport.FolderGone) return message(str(R.string.folder_update_failed, folderFailure(e)))
         val kind = gitErrorKind(e)
         val openAccounts: () -> Unit = { openSettings(SettingsTab.ACCOUNT) }
         val host = RemoteIdentity.parse(url)?.host ?: url

@@ -387,7 +387,8 @@ private fun RepoCard(
                 Column(Modifier.weight(1f)) {
                     Text(repo.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        repo.url.removePrefix("https://"),
+                        // مجلد مستورد (P4.58): موضعه على الجهاز، لا رابط content://
+                        repo.source?.let { stringResource(R.string.imported_folder, folderLabel(it.location)) } ?: repo.url.removePrefix("https://"),
                         style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -403,13 +404,18 @@ private fun RepoCard(
                             if (site != null) {
                                 DropdownMenuItem(text = { Text(stringResource(R.string.open_on_site, site)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) }, onClick = { menu = false; onWeb() })
                             }
-                            DropdownMenuItem(text = { Text(stringResource(R.string.share_repo)) }, leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { menu = false; onShare() })
+                            if (repo.source == null || repo.remote != null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.share_repo)) }, leadingIcon = { Icon(Icons.Filled.Share, null) }, onClick = { menu = false; onShare() })
+                            }
                             HorizontalDivider()
                             DropdownMenuItem(text = { Text(stringResource(R.string.commits)) }, leadingIcon = { Icon(Icons.Filled.History, null) }, onClick = { menu = false; onLog() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.switch_branch)) }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.CallSplit, null) }, onClick = { menu = false; onBranch() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.move_to_folder)) }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.DriveFileMove, null) }, onClick = { menu = false; onMove() })
                             DropdownMenuItem(text = { Text(stringResource(R.string.storage_location)) }, leadingIcon = { Icon(Icons.Outlined.SdStorage, null) }, onClick = { menu = false; onStorage() })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.repo_account)) }, leadingIcon = { Icon(Icons.Outlined.AccountCircle, null) }, onClick = { menu = false; onAccount() })
+                            // مجلد مستورد لا يُجلب بحساب
+                            if (repo.source == null) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.repo_account)) }, leadingIcon = { Icon(Icons.Outlined.AccountCircle, null) }, onClick = { menu = false; onAccount() })
+                            }
                             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, leadingIcon = { Icon(Icons.Outlined.Delete, null) }, onClick = { menu = false; onDelete() })
                         }
                     }
@@ -587,3 +593,7 @@ fun BranchDialog(env: ScreenEnv, repo: RepoEntry, onDismiss: () -> Unit, onSelec
         confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
 }
+
+/** موضع مجلد مستورد للعرض: «Documents/notes» من رابط شجرة SAF، أو المسار كما هو. */
+internal fun folderLabel(location: String): String =
+    if (location.startsWith("content://")) io.github.ehabshweiki.repolens.data.SafFolder.label(android.net.Uri.parse(location)) else location

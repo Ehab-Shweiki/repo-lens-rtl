@@ -1431,3 +1431,14 @@ Android 12 or later, and Windows ([report](reports/2027-01-02-p4.57.md)).
 | MT-677 | Android: Settings -> *Colours* -> each circle, in light and in dark; then *Device* | The bars, buttons, chips and the document's links take each palette at once; *Paper* gives the document and the screens a warm page; *Device* returns to the wallpaper's colours | not run |
 | MT-678 | Windows: Settings -> *Colours* -> each circle, with a document open, in light and in dark | The same palettes as on the phone, the window's buttons and the tab in the palette's colour; no lilac anywhere | not run |
 | MT-679 | Both: close and open the app again; change *Theme* to *Dark* with *Paper* chosen | The chosen colours stay; *Paper* in dark is a dark brown page with light text | not run |
+
+## Import a folder (P4.58)
+
+Android, and Windows ([report](reports/2027-01-02-p4.58.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-680 | Android: Add -> *Choose a folder* -> a folder of Markdown files in Documents; open a file; edit it in another app, then *Update* | The repository opens with the folder's files and *Folder: Documents/…* under its name; after the edit *Update* says one file changed, and *changed since you read it* shows the change | not run |
+| MT-681 | Android: import a folder that holds a git repository (cloned by another app, such as Termux or MGit), with an `origin` on GitHub; commit in it, then *Update* | Its branches and commits are shown, *Open on GitHub* works; the new commit comes with *Update*; uncommitted files are not shown | not run |
+| MT-682 | Windows: import a folder from the folder button, another by dragging it onto the window, and a third by pasting its path (copied with quotes from Explorer) in the link field | The three are added and opened; the same folder a second time says it is already imported | not run |
+| MT-683 | Both: move or delete an imported folder (or take back its permission in Android's settings), then *Update*; then remove the repository | A message says the folder is missing or can't be read, and the copy stays; removing it leaves the folder itself untouched | not run |

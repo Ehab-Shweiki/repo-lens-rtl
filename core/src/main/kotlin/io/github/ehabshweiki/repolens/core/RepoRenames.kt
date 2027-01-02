@@ -12,7 +12,7 @@ object RepoRenames {
 
     /** حان سؤال موقع [entry] عن اسمه: له هوية على موقع معروف، ولم يُسأل منذ [INTERVAL_MS]. */
     fun due(entry: RepoEntry, site: RepoSite?, now: Long): Boolean =
-        entry.remote != null && site != null && site.kind != WebHostKind.OTHER &&
+        entry.source == null && entry.remote != null && site != null && site.kind != WebHostKind.OTHER &&
             (entry.renameCheckedAt == null || now - entry.renameCheckedAt >= INTERVAL_MS || now < entry.renameCheckedAt)
 
     /**

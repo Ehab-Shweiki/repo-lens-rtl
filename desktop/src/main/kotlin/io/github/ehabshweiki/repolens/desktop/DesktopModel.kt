@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import io.github.ehabshweiki.repolens.core.AppState
+import io.github.ehabshweiki.repolens.core.FileNode
+import io.github.ehabshweiki.repolens.core.FolderImport
+import io.github.ehabshweiki.repolens.core.FolderSource
 import io.github.ehabshweiki.repolens.core.LocalUpload
 import io.github.ehabshweiki.repolens.core.RepoUpload
 import io.github.ehabshweiki.repolens.core.UploadException
@@ -336,7 +339,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * ما يُقال حين يفشل استنساخ أو تحديث للرابط [url] بحساب المستودع [account]: ما يستطيع المستخدم فعله، لا نص
      * الاستثناء. [adding]: فشل الاستنساخ عند الإضافة، فلا مستودع يُختار له حساب بعد.
      */
-    fun gitFailure(e: Throwable, url: String, account: HostAccount?, adding: Boolean = false): String = when (gitErrorKind(e)) {
+    fun gitFailure(e: Throwable, url: String, account: HostAccount?, adding: Boolean = false): String = if (e is FolderImport.FolderGone) folderFailure(e) else when (gitErrorKind(e)) {
         GitErrorKind.AUTH, GitErrorKind.NOT_FOUND -> {
             val host = RemoteIdentity.parse(url)?.host ?: url
             when {
@@ -554,6 +557,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
 
     /** [update] في نطاق النموذج. */
     fun startUpdate(): Job = jobs.launch { update() }
+    fun startImport(folder: File): Job = jobs.launch { importFolder(folder) }
 
     /** [updateAll] في نطاق النموذج. */
     fun startUpdateAll(folderId: String? = null): Job = jobs.launch { updateAll(folderId) }
@@ -582,10 +586,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * يُستدعى من خيط الواجهة.
      */
     suspend fun add(raw: String, branch: String? = null, shallow: Boolean = false, accountId: String? = null) {
+        // مسار مجلد على الجهاز في خانة الرابط: يُستورد المجلد (P4.58)
+        localFolder(raw)?.let { return importFolder(it) }
         val chosen = branch?.trim()?.takeIf { it.isNotEmpty() }
         val url = normalizeRepoUrl(raw)
         if (raw.isBlank()) return
-        if (state.repos.any { normalizeRepoUrl(it.url).equals(url, ignoreCase = true) }) {
+        if (state.repos.any { it.source == null && normalizeRepoUrl(it.url).equals(url, ignoreCase = true) }) {
             message = tr("المستودع مضاف من قبل.", "This repository is already added.")
             return
         }
@@ -604,39 +610,123 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             accountId = AccountBinding.candidates(state.accounts, url).firstOrNull { it.id == accountId }?.id,
         )
         val account = accountOf(entry)
+        addNew(
+            entry,
+            start = tr("يُستنسخ ${entry.name}…", "Cloning ${entry.name}…"),
+            cancelled = tr("أُلغي استنساخ ${entry.name}.", "Cloning ${entry.name} was cancelled."),
+            failed = { tr("تعذّر الاستنساخ: ", "Couldn't clone: ") + gitFailure(it, url, account, adding = true) },
+        ) { dir, say, stopped ->
+            // المستودع الخاص: برمز حسابه وحده، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
+            beforeClone()
+            val repo = withGit(url, account) { creds ->
+                dir.deleteRecursively()
+                GitRepo.clone(
+                    url, dir, branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
+                    monitor = Progress({ p -> say(tr("يُستنسخ ${entry.name}: $p", "Cloning ${entry.name}: $p")) }, stopped),
+                )
+            }
+            // ما بعد الشبكة: يُقال أنه يُفتح، لا تبقى 100% كأن الجلب لم ينته
+            say(tr("يُفتح ${entry.name}…", "Opening ${entry.name}…"))
+            // الفرع ومحتواه يُقرآن هنا، لا في خيط الواجهة بعد انتهاء الاستنساخ
+            val head = chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
+            runCatching { repo.listDir(head, "") }
+            repo to entry.copy(branch = head)
+        }
+    }
+
+    /** مجلد موجود على الجهاز كُتب مساره في خانة الرابط، أو null إن كان رابطاً. */
+    private fun localFolder(raw: String): File? {
+        val text = raw.trim().removeSurrounding("\"")
+        if (text.isEmpty() || text.contains("://")) return null
+        return File(text).takeIf { it.isAbsolute && it.isDirectory }
+    }
+
+    /**
+     * يستورد مجلداً على الجهاز مستودعاً (P4.58): مجلد فيه git يُستنسخ منه ويُحدَّث من commits فروعه، ومجلد ملفات
+     * تُحفظ ملفاته لقطة تتجدد عند كل تحديث تغيّر فيه شيء ([FolderImport]). لا يُكتب في المجلد شيء.
+     */
+    suspend fun importFolder(folder: File) {
+        val path = folder.absoluteFile.normalize().path
+        state.repos.firstOrNull { it.source?.location == path }?.let {
+            message = tr("المجلد مستورد من قبل: ${it.name}.", "This folder is already imported: ${it.name}.")
+            return
+        }
+        if (!folder.isDirectory) {
+            message = tr("لا مجلد في $path.", "There is no folder at $path.")
+            return
+        }
+        val id = UUID.randomUUID().toString().take(12)
+        val label = folder.name.ifBlank { path }
+        val entry = RepoEntry(
+            id = id, name = label, url = path, branch = "", dirName = id, addedAt = System.currentTimeMillis(),
+            source = FolderSource(path, git = false),
+        )
+        var skipped = emptyList<String>()
+        addNew(
+            entry,
+            start = tr("يُستورد $label…", "Importing $label…"),
+            cancelled = tr("أُلغي استيراد $label.", "Importing $label was cancelled."),
+            failed = { tr("تعذّر استيراد المجلد: ", "Couldn't import the folder: ") + folderFailure(it) },
+        ) { dir, say, stopped ->
+            val r = FolderImport.import(
+                FileNode(folder), dir, File(base, "imports/$id"), System.currentTimeMillis(),
+                Progress({ p -> say(tr("يُستورد $label: $p", "Importing $label: $p")) }, stopped),
+            )
+            if (stopped()) {
+                r.repo.close()
+                throw CancellationException("cancelled")
+            }
+            say(tr("يُفتح $label…", "Opening $label…"))
+            runCatching { r.repo.listDir(r.branch, "") }
+            skipped = r.skipped
+            r.repo to entry.copy(
+                name = FolderImport.displayName(label, r.origin),
+                branch = r.branch,
+                remote = r.origin?.let { RemoteIdentity.parse(it) },
+                source = FolderSource(path, git = r.git),
+            )
+        }
+        if (skipped.isNotEmpty() && state.repo(id) != null) {
+            message = tr("تُركت ${fileCount(skipped.size)} أكبر من 50 MB: ", "${fileCount(skipped.size)} larger than 50 MB left out: ") + skipped.take(3).joinToString("، ")
+        }
+    }
+
+    /** سبب تعذّر استيراد مجلد أو تحديثه منه. */
+    fun folderFailure(e: Throwable): String = when {
+        e is FolderImport.FolderGone && e.notGit -> tr("لم يعد في المجلد مستودع git.", "The folder no longer holds a git repository.")
+        e is FolderImport.FolderGone -> tr("المجلد غير موجود أو لا يُقرأ (نُقل، أو حُذف، أو نُزع قرصه).", "The folder is missing or can't be read (moved, deleted, or its drive removed).")
+        else -> e.message ?: e.javaClass.simpleName
+    }
+
+    /**
+     * يضيف [entry] بعد أن تنسخه [job] إلى مجلده: الاستنساخ من رابط واستيراد مجلد (P4.58). تقدّم يُرى، و«إلغاء»
+     * يعيد الواجهة في الحال وما نزل يُحذف حين يتوقف العمل؛ وإن أُلغي من ينتظر لا يبقى التقدّم معلّقاً (P5.13).
+     * [job] يعمل خارج خيط الواجهة، ويعيد النسخة والمدخل كما يُحفظ.
+     */
+    private suspend fun addNew(
+        entry: RepoEntry,
+        start: String,
+        cancelled: String,
+        failed: (Throwable) -> String,
+        job: (dir: File, say: (String) -> Unit, stopped: () -> Boolean) -> Pair<GitRepo, RepoEntry>,
+    ) {
+        val id = entry.id
         cancelRequested = false
         cancellable = true
-        progress = tr("يُستنسخ ${entry.name}…", "Cloning ${entry.name}…")
+        progress = start
         val dir = RepoStorage.gitDir(base, entry)
-        // يتوقف هذا الاستنساخ وحده عند الإلغاء، ولو بدأ غيره بعده
+        // يتوقف هذا العمل وحده عند الإلغاء، ولو بدأ غيره بعده
         var stop = false
-        val work = abandoned.async {
-            runCatching {
-                // المستودع الخاص: برمز حسابه وحده، وما رُفض قبل موعده يُجدَّد ويُعاد مرة
-                beforeClone()
-                val repo = withGit(url, account) { creds ->
-                    dir.deleteRecursively()
-                    GitRepo.clone(
-                        url, dir, branch = chosen, depth = if (shallow) 1 else null, credentials = creds,
-                        monitor = Progress({ p -> SwingUtilities.invokeLater { if (!stop) progress = tr("يُستنسخ ${entry.name}: $p", "Cloning ${entry.name}: $p") } }) { stop || cancelRequested },
-                    )
-                }
-                // ما بعد الشبكة: يُقال أنه يُفتح، لا تبقى 100% كأن الجلب لم ينته
-                SwingUtilities.invokeLater { if (!stop) progress = tr("يُفتح ${entry.name}…", "Opening ${entry.name}…") }
-                // الفرع ومحتواه يُقرآن هنا، لا في خيط الواجهة بعد انتهاء الاستنساخ
-                val head = chosen ?: repo.defaultBranch() ?: repo.branches().firstOrNull().orEmpty()
-                runCatching { repo.listDir(head, "") }
-                repo to head
-            }
-        }
+        val say: (String) -> Unit = { text -> SwingUtilities.invokeLater { if (!stop) progress = text } }
+        val work = abandoned.async { runCatching { job(dir, say) { stop || cancelRequested } } }
         val abandon = CompletableDeferred<Unit>().also { abandonClone = it }
-        val result: Result<Pair<GitRepo, String>>? = try {
+        val result: Result<Pair<GitRepo, RepoEntry>>? = try {
             select {
                 work.onAwait { it }
                 abandon.onAwait { null }
             }
         } catch (e: CancellationException) {
-            // من ينتظر أُلغي (أُغلق التطبيق): لا يبقى التقدّم معلّقاً، وما نزل يُحذف حين يتوقف الاستنساخ (P5.13)
+            // من ينتظر أُلغي (أُغلق التطبيق): لا يبقى التقدّم معلّقاً، وما نزل يُحذف حين يتوقف العمل (P5.13)
             stop = true
             endProgress()
             cancelRequested = false
@@ -651,23 +741,22 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         stop = true
         endProgress()
         if (result == null) {
-            // أُلغي: الواجهة تعود الآن، وما نزل يُحذف حين يتوقف الاستنساخ
-            stop = true
+            // أُلغي: الواجهة تعود الآن، وما نزل يُحذف حين يتوقف العمل
             cancelRequested = false
-            message = tr("أُلغي استنساخ ${entry.name}.", "Cloning ${entry.name} was cancelled.")
+            message = cancelled
             work.invokeOnCompletion {
                 runCatching { work.getCompleted().getOrNull()?.first?.close() }
                 dir.deleteRecursively()
             }
             return
         }
-        result.onSuccess { (repo, branch) ->
+        result.onSuccess { (repo, added) ->
             opened[id] = repo
-            update { it.copy(repos = it.repos + entry.copy(branch = branch, lastFetchedAt = System.currentTimeMillis())) }
+            update { it.copy(repos = it.repos + added.copy(lastFetchedAt = System.currentTimeMillis())) }
             select(id)
         }.onFailure {
             dir.deleteRecursively()
-            message = if (cancelRequested) tr("أُلغي استنساخ ${entry.name}.", "Cloning ${entry.name} was cancelled.") else tr("تعذّر الاستنساخ: ", "Couldn't clone: ") + gitFailure(it, url, account, adding = true)
+            message = if (cancelRequested || it is CancellationException) cancelled else failed(it)
         }
         cancelRequested = false
     }
@@ -792,9 +881,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             val entry = state.repo(id) ?: return@withLock Result.success(null)
             val updates = withContext(Dispatchers.IO) {
                 runCatching {
-                    withGit(entry.url, accountOf(entry)) { creds ->
-                        repo.fetch(credentials = creds, monitor = onProgress?.let { f -> Progress(f) { cancelRequested } })
-                    }
+                    val monitor = onProgress?.let { f -> Progress(f) { cancelRequested } }
+                    val source = entry.source
+                    // مستودع من مجلد على الجهاز: من المجلد، لا من الشبكة (P4.58)
+                    if (source != null) FolderImport.refresh(repo, source, FileNode(File(source.location)), File(base, "imports/$id"), System.currentTimeMillis(), monitor).updates
+                    else withGit(entry.url, accountOf(entry)) { creds -> repo.fetch(credentials = creds, monitor = monitor) }
                 }
             }.getOrElse { return@withLock Result.failure(it) }
             // الحالة الآن، لا كما كانت قبل الجلب: ربما فُتح المستودع أو حُذف في الأثناء

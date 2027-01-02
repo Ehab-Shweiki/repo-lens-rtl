@@ -6,6 +6,14 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.58 Import a folder
+
+- **Both apps:** import a repository from a folder on the device. A folder with a git repository is read
+  from its commits and updated from them; a folder of files is saved as snapshots, one more each time an update
+  finds a change. Nothing is written in the folder.
+- **Android:** *Import a folder from the device* on the Add screen. **Windows:** the folder button in the
+  repositories panel, dragging a folder onto the window, or pasting its path in the link field.
+
 ### P4.57 Colour themes
 
 - **Both apps:** *Colours* in Settings: the device's colours (Android 12 and later) or Blue, Green, Purple,

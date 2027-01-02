@@ -290,11 +290,11 @@ private fun start(args: Array<String>, base: File) {
 }
 
 /** ملفات من الجهاز في ما يُسحب ([peek]: يكفي أن فيه ملفات، قبل الإفلات). */
-private fun droppedFiles(t: java.awt.datatransfer.Transferable, peek: Boolean = false): List<File> {
+private fun droppedFiles(t: java.awt.datatransfer.Transferable, peek: Boolean = false, folders: Boolean = false): List<File> {
     if (!t.isDataFlavorSupported(java.awt.datatransfer.DataFlavor.javaFileListFlavor)) return emptyList()
     if (peek) return listOf(File("."))
     val list = runCatching { t.getTransferData(java.awt.datatransfer.DataFlavor.javaFileListFlavor) as? List<*> }.getOrNull().orEmpty()
-    return list.filterIsInstance<File>().filter { it.isFile }
+    return list.filterIsInstance<File>().filter { it.isFile || (folders && it.isDirectory) }
 }
 
 /** هل الواجهة داكنة: من الإعداد، أو من النظام إن تُرك له. */
@@ -506,9 +506,12 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val dropTarget = remember(model) {
         object : DragAndDropTarget {
             override fun onDrop(event: DragAndDropEvent): Boolean {
-                val files = droppedFiles(event.awtTransferable)
-                if (files.isEmpty()) return false
-                scope.launch { model.openExternal(files) }
+                val dropped = droppedFiles(event.awtTransferable, folders = true)
+                if (dropped.isEmpty()) return false
+                // مجلد يُفلت على النافذة يُستورد مستودعاً (P4.58)، والملفات تُفتح
+                val (folders, files) = dropped.partition { it.isDirectory }
+                folders.forEach { model.startImport(it) }
+                if (files.isNotEmpty()) scope.launch { model.openExternal(files) }
                 return true
             }
         }

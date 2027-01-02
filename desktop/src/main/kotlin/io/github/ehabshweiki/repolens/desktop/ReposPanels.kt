@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.CreateNewFolder
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DriveFolderUpload
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Folder
@@ -126,6 +127,10 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                     )
                 }
             }
+            // مستودع من مجلد على الجهاز (P4.58)، فيه git أو ملفات فقط
+            IconButton(onClick = { chooseFolderToImport()?.let { model.startImport(it) } }, enabled = model.progress == null) {
+                Icon(Icons.Filled.DriveFolderUpload, tr("استيراد مجلد من الجهاز…", "Import a folder from this computer…"))
+            }
             IconButton(onClick = { ask = NameAsk.NewFolder(null) }) { Icon(Icons.Filled.CreateNewFolder, tr("مجلد جديد…", "New folder…")) }
             IconButton(onClick = { model.startUpdateAll() }, enabled = model.progress == null && model.state.repos.isNotEmpty()) {
                 Icon(Icons.Filled.Sync, tr("تحديث الكل", "Update all"))
@@ -136,7 +141,7 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
             if (list.folders.isEmpty() && list.repos.isEmpty()) {
                 item {
                     Text(
-                        tr("لا مستودعات بعد: الصق رابطاً في الأعلى ثم «استنساخ»، أو اختر من حساب GitHub.", "No repositories yet: paste a link above and choose “Clone”, or pick one from a GitHub account."),
+                        tr("لا مستودعات بعد: الصق رابطاً في الأعلى ثم «استنساخ»، أو اختر من حساب GitHub، أو استورد مجلداً من الجهاز (زر المجلد أعلاه، أو اسحبه إلى النافذة).", "No repositories yet: paste a link above and choose “Clone”, pick one from a GitHub account, or import a folder from this computer (the folder button above, or drag it onto the window)."),
                         Modifier.padding(16.dp),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

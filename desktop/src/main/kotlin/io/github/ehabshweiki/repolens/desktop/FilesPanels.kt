@@ -60,7 +60,10 @@ import io.github.ehabshweiki.repolens.core.TreeFolder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.awt.ComponentOrientation
 import java.awt.FileDialog
+import javax.swing.JFileChooser
+import javax.swing.UIManager
 import java.awt.Frame
 import java.io.File
 
@@ -383,6 +386,22 @@ fun chooseFilesToOpen(): List<File> {
     d.isMultipleMode = true
     d.isVisible = true
     return d.files?.toList().orEmpty()
+}
+
+/**
+ * اختيار مجلد يُستورد مستودعاً (P4.58). نافذة الملفات في AWT لا تختار مجلداً في ويندوز، فهي نافذة Swing بشكل
+ * النظام، ومن اليمين حين تكون الواجهة عربية؛ null إن أُلغيت.
+ */
+fun chooseFolderToImport(): File? {
+    runCatching { if (UIManager.getLookAndFeel()?.id == "Metal") UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()) }
+    val c = JFileChooser().apply {
+        dialogTitle = tr("استيراد مجلد", "Import a folder")
+        fileSelectionMode = JFileChooser.DIRECTORIES_ONLY
+        isAcceptAllFileFilterUsed = false
+        approveButtonText = tr("استيراد", "Import")
+        if (!Lang.english) applyComponentOrientation(ComponentOrientation.RIGHT_TO_LEFT)
+    }
+    return if (c.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) c.selectedFile else null
 }
 
 /** نافذة النظام لاختيار ملفات تُضاف محلياً إلى المجلد المفتوح. */

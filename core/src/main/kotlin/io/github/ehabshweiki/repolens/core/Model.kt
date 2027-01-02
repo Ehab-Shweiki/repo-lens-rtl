@@ -285,6 +285,8 @@ data class RepoEntry(
     val accountId: String? = null,
     /** آخر مرة سُئل فيها موقع المستودع عن اسمه ([RepoRenames]، P4.47)؛ null: لم يُسأل بعد. */
     val renameCheckedAt: Long? = null,
+    /** المجلد الذي استُورد منه المستودع (P4.58)؛ null: استُنسخ من [url]. يُحدَّث منه، لا من الشبكة. */
+    val source: FolderSource? = null,
 )
 
 /** آخر نسخة قرأ المستخدم فيها ملفاً: لعرض «ما تغيّر منذ آخر قراءة». */

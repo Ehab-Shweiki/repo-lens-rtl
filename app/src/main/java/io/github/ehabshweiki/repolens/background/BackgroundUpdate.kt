@@ -16,6 +16,8 @@ import io.github.ehabshweiki.repolens.RepoLensApp
 import io.github.ehabshweiki.repolens.MainActivity
 import io.github.ehabshweiki.repolens.R
 import io.github.ehabshweiki.repolens.core.BackgroundUpdates
+import io.github.ehabshweiki.repolens.core.FolderImport
+import io.github.ehabshweiki.repolens.data.SafFolder
 import io.github.ehabshweiki.repolens.core.UpdateNotice
 import io.github.ehabshweiki.repolens.core.UpdateRecord
 import io.github.ehabshweiki.repolens.core.updateNotice
@@ -56,7 +58,12 @@ class BackgroundUpdater(private val docs: RepoLensApp) {
                 docs.repos.exclusive(entry.id) {
                     // بحساب المستودع وحده (P4.43)، أو بلا رمز إن لم يكن له حساب
                     val account = io.github.ehabshweiki.repolens.core.AccountBinding.of(docs.state.value.accounts, entry)?.takeIf { !it.signedOut }
-                    val updates = docs.sessions.withGit(entry.url, account) { repo.fetch(it, r) }
+                    val source = entry.source
+                    // مستودع من مجلد على الجهاز (P4.58): من المجلد بإذنه المحفوظ، لا من الشبكة
+                    val updates = if (source != null) {
+                        val cache = java.io.File(docs.cacheDir, "imports/${entry.id}")
+                        FolderImport.refresh(repo, source, SafFolder.root(docs, android.net.Uri.parse(source.location)), cache, System.currentTimeMillis(), r).updates
+                    } else docs.sessions.withGit(entry.url, account) { repo.fetch(it, r) }
                     // الحالة الآن، لا كما كانت في أول الفحص: ربما فتح المستخدم المستودع أو حدّثه في الأثناء
                     val latest = docs.state.value.repo(entry.id) ?: return@exclusive Fetched(null)
                     Fetched(repo.updateRecord(updates, latest.branch, latest.lastUpdate, System.currentTimeMillis(), unseen = true))

@@ -2,6 +2,11 @@
 
 package io.github.ehabshweiki.repolens.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material.icons.outlined.DriveFolderUpload
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -126,6 +131,13 @@ fun AddRepoScreen(env: ScreenEnv) {
         choosing = true
         vm.openUrl(vm.chooseReposUrl)
     }
+    // مجلد على الجهاز يُستورد مستودعاً (P4.58)
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+        if (tree != null) {
+            vm.leaveAddRepo()
+            vm.importFolder(tree)
+        }
+    }
 
     ScreenScaffold(
         title = stringResource(R.string.add_repo),
@@ -149,6 +161,18 @@ fun AddRepoScreen(env: ScreenEnv) {
                         },
                         picker = { AccountPicker(candidates, linkAccount) { linkPick = it ?: "" } },
                     )
+                }
+            }
+            item(key = "folder") {
+                HorizontalDivider(Modifier.padding(vertical = 12.dp))
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.import_folder), style = MaterialTheme.typography.titleSmall)
+                    Text(stringResource(R.string.import_folder_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedButton(onClick = { pickFolder.launch(null) }, modifier = Modifier.testTag("importFolder")) {
+                        Icon(Icons.Outlined.DriveFolderUpload, null)
+                        Spacer(Modifier.width(8.dp))
+                        Text(stringResource(R.string.choose_folder))
+                    }
                 }
             }
             item(key = "account") {

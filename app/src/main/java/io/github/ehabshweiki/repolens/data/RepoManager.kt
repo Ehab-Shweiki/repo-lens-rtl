@@ -1,5 +1,8 @@
 package io.github.ehabshweiki.repolens.data
 
+import io.github.ehabshweiki.repolens.core.FolderImport
+import io.github.ehabshweiki.repolens.core.FolderNode
+import io.github.ehabshweiki.repolens.core.FolderResult
 import io.github.ehabshweiki.repolens.core.GitCredentials
 import io.github.ehabshweiki.repolens.core.GitRepo
 import io.github.ehabshweiki.repolens.core.LocalFiles
@@ -109,6 +112,16 @@ class RepoManager(
         dirs[entry.id] = dir
         open.put(entry.id, repo)?.close()
         return repo
+    }
+
+    /** يستورد المجلد [folder] نسخةً للمستودع [entry] (P4.58) ويفتحها. */
+    fun importFolder(entry: RepoEntry, folder: FolderNode, cache: File, reporter: ProgressReporter): FolderResult {
+        root.mkdirs()
+        val dir = dirFor(entry)
+        val r = FolderImport.import(folder, dir, cache, System.currentTimeMillis(), reporter)
+        dirs[entry.id] = dir
+        open.put(entry.id, r.repo)?.close()
+        return r
     }
 
     /** يحذف مجلدات لا تخص أي مستودع مسجّل (بقايا استنساخ متوقف أو حذف لم يكتمل). */

@@ -160,8 +160,12 @@ fun repoMenu(
     if (current != null) add(ContextMenuItem(tr("إخراج من «${current.name}»", "Move out of “${current.name}”")) { model.moveToFolder(entry.id, null) })
     add(ContextMenuItem(tr("نقل إلى مجلد جديد…", "Move to new folder…"), onNewFolder))
     model.github.repoUrl(entry)?.let { url -> add(ContextMenuItem(tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) { model.browse(url) }) }
-    add(ContextMenuItem(tr("مشاركة رابط المستودع…", "Share repository link…")) { model.shareFor = entry.id })
-    add(ContextMenuItem(tr("نسخ رابط المستودع", "Copy repository link")) { copy(model.shareLink(entry)) })
+    // مجلد مستورد بلا موقع (P4.58): لا رابط يُشارك، ويُنسخ مسار المجلد
+    if (entry.source == null || entry.remote != null) {
+        add(ContextMenuItem(tr("مشاركة رابط المستودع…", "Share repository link…")) { model.shareFor = entry.id })
+        add(ContextMenuItem(tr("نسخ رابط المستودع", "Copy repository link")) { copy(model.shareLink(entry)) })
+    }
+    entry.source?.let { s -> add(ContextMenuItem(tr("نسخ مسار المجلد المستورد منه", "Copy the path of the imported folder")) { copy(s.location) }) }
     // الحساب الذي يُستنسخ به ويُحدَّث وتُرسل به تعليقاته (P4.43)
     val account = io.github.ehabshweiki.repolens.core.AccountBinding.of(model.state.accounts, entry)
     add(ContextMenuItem(tr("الحساب: ", "Account: ") + (account?.let(::accountText) ?: tr("بلا حساب", "No account")) + "…") { model.accountFor = entry.id })

@@ -8,7 +8,8 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2027-01-02 | P4.57 | 136 pass | 309 pass (1 new); desktop 88 pass | not run (the emulator was not used) | MT-677 - MT-679 **not run** | [P4.57](2027-01-02-p4.57.md) |
+| this commit | 2027-01-02 | P4.58 | 136 pass | 317 pass (8 new); desktop 90 pass (2 new) | not run (the emulator was not used) | MT-680 - MT-683 **not run** | [P4.58](2027-01-02-p4.58.md) |
+| `816f6da` | 2027-01-02 | P4.57 | 136 pass | 309 pass (1 new); desktop 88 pass | not run (the emulator was not used) | MT-677 - MT-679 **not run** | [P4.57](2027-01-02-p4.57.md) |
 | `c7bf8f0` | 2027-01-02 | P5.13 | not changed | desktop 88 pass (3 new) | not changed | MT-674 - MT-676 **not run** | [P5.13](2027-01-02-p5.13.md) |
 | `af1ec27` | 2027-01-02 | measure the desktop hosts | not changed | not changed | - | the packaged Compose app and the viewer in Electron 45.8.3, on Linux under Xvfb: on disk, first and later starts, the memory of the process tree (PSS); written in ADR-0018 | - |
 | `29aad94` | 2027-01-02 | ADR-0018 clarified | not changed | not changed | - | documents only: what the native app writes in Rust and in TypeScript, and its look, the Android app's | - |

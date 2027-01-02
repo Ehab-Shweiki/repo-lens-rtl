@@ -357,6 +357,16 @@
     <string name="account_repos_failed">تعذّرت قراءة مستودعات هذا الحساب. يمكنك الاستنساخ من رابط. جواب الموقع: %1$s</string>
     <string name="error_not_chosen">لم يجد GitHub هذا المستودع لحسابك. تحقق من العنوان، أو أضفه إلى المستودعات التي يراها هذا التطبيق.</string>
     <string name="clone_options">الفرع والعمق</string>
+    <string name="import_folder">استيراد مجلد من الجهاز</string>
+    <string name="import_folder_hint">المجلد الذي فيه مستودع git تُقرأ commits فروعه ويُحدَّث منها. ومجلد الملفات تُحفظ ملفاته لقطةً، وكل تحديث يجد تغييراً يحفظ لقطة أخرى، فتعمل المقارنات و«تغيّر منذ قرأته». ولا يُكتب في المجلد شيء.</string>
+    <string name="choose_folder">اختيار مجلد</string>
+    <string name="imported_folder">مجلد: %1$s</string>
+    <string name="folder_already_imported">المجلد مستورد من قبل: %1$s</string>
+    <string name="folder_import_failed">تعذّر استيراد المجلد: %1$s</string>
+    <string name="folder_update_failed">تعذّر التحديث من المجلد: %1$s</string>
+    <string name="folder_gone">المجلد غير موجود أو لا يُقرأ (نُقل، أو حُذف، أو سُحب إذن قراءته)</string>
+    <string name="folder_not_git">لم يعد في المجلد مستودع git</string>
+    <string name="folder_skipped">تُركت %1$d ملفات أكبر من 50 MB: %2$s</string>
     <string name="new_folder">مجلد جديد</string>
     <string name="folder_name">اسم المجلد</string>
     <string name="rename_folder">تغيير اسم المجلد</string>

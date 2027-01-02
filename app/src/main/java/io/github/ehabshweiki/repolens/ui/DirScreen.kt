@@ -382,6 +382,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
                 site = vm.site(repo)?.name,
                 onWeb = { vm.openOnWeb(repo, loc) },
                 onShare = { shareLink(context, io.github.ehabshweiki.repolens.core.RepoGroups.shareLink(repo, vm.site(repo)), repo.name) },
+                shareable = repo.source == null || repo.remote != null,
             )
         },
     ) {
@@ -865,6 +866,8 @@ private fun RepoMenu(
     onWeb: () -> Unit = {},
     /** مشاركة رابط المستودع بجانب «فتح على …» (P4.46). */
     onShare: () -> Unit = {},
+    /** false: مجلد مستورد بلا موقع (P4.58)، فلا رابط يُشارك. */
+    shareable: Boolean = true,
 ) {
     var open by remember { mutableStateOf(false) }
     Box {
@@ -891,11 +894,13 @@ private fun RepoMenu(
                     onClick = { open = false; onWeb() },
                 )
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.share_repo)) },
-                leadingIcon = { Icon(Icons.Filled.Share, null) },
-                onClick = { open = false; onShare() },
-            )
+            if (shareable) {
+                DropdownMenuItem(
+                    text = { Text(stringResource(R.string.share_repo)) },
+                    leadingIcon = { Icon(Icons.Filled.Share, null) },
+                    onClick = { open = false; onShare() },
+                )
+            }
             HorizontalDivider()
             DropdownMenuItem(
                 text = { Text(stringResource(if (treeShown) R.string.hide_files_tree else R.string.show_files_tree)) },
