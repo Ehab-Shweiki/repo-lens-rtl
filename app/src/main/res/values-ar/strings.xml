@@ -208,6 +208,8 @@
     <string name="theme_system">النظام</string>
     <string name="theme_light">فاتحة</string>
     <string name="theme_dark">داكنة</string>
+    <string name="colors">الألوان</string>
+    <string name="colors_device">الجهاز</string>
     <string name="bg_title">التحديث في الخلفية</string>
     <string name="bg_enable">افحص المستودعات بحثاً عن تغييرات</string>
     <string name="bg_hours">%1$d س</string>

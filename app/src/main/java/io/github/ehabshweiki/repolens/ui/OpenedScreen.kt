@@ -74,11 +74,12 @@ fun OpenedScreen(env: ScreenEnv, loc: Location) {
     val ui = webView.ui
     val labels = remember { ViewerRequests.labels(context) }
     val dark = LocalDarkTheme.current
+    val accent = LocalViewerAccent.current
     val localChanges by vm.localChanges.collectAsStateWithLifecycle()
     val direction = ViewerRequests.direction(env.state, OpenedFiles.REPO, path)
-    LaunchedEffect(loc, env.state.settings, direction, dark, localChanges) {
+    LaunchedEffect(loc, env.state.settings, direction, dark, accent, localChanges) {
         val spec = withContext(Dispatchers.IO) {
-            ViewerRequests.opened(env.state, loc, env.tab.current.scrollY, labels, dark, vm.repos.local(OpenedFiles.REPO))
+            ViewerRequests.opened(env.state, loc, env.tab.current.scrollY, labels, dark, vm.repos.local(OpenedFiles.REPO), accent)
         }
         if (spec == null) {
             ui.loading = false

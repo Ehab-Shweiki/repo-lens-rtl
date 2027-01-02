@@ -1,5 +1,16 @@
 package io.github.ehabshweiki.repolens.desktop
 
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material.icons.filled.Check
+import io.github.ehabshweiki.repolens.core.ColorTheme
+import io.github.ehabshweiki.repolens.core.DesignTokens
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import io.github.ehabshweiki.repolens.core.NoteFilter
@@ -354,6 +365,38 @@ private fun <T> Choice(label: String, value: T, choices: List<Pair<T, String>>, 
     }
 }
 
+/**
+ * ألوان الواجهة (P4.57): دائرة بلون كل لوحة من [DesignTokens]، والمختارة بعلامة. ألوان الجهاز في أندرويد وحده،
+ * فهي هنا الأزرق.
+ */
+@Composable
+private fun ColorThemeChoice(value: ColorTheme, onPick: (ColorTheme) -> Unit) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val chosen = DesignTokens.palette(value).theme
+    Column(Modifier.padding(vertical = 4.dp)) {
+        Text(tr("الألوان", "Colours"), style = MaterialTheme.typography.titleSmall)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(top = 6.dp)) {
+            DesignTokens.palettes.forEach { p ->
+                val selected = p.theme == chosen
+                val name = tr(p.ar, p.en)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp)) {
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape)
+                            .background(Color(p.roles(dark).primary))
+                            .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                            .clickable { onPick(p.theme) }
+                            .semantics { contentDescription = name; this.selected = selected },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (selected) Icon(Icons.Filled.Check, null, tint = Color(p.roles(dark).onPrimary), modifier = Modifier.size(20.dp))
+                    }
+                    Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
 /** مفتاح بعنوانه في سطر، وتحته شرح إن كان. */
 @Composable
 internal fun Switched(label: String, checked: Boolean, hint: String? = null, onChange: (Boolean) -> Unit) {
@@ -437,6 +480,7 @@ private fun DisplaySettings(settings: ViewSettings, onChange: ((ViewSettings) ->
     SectionTitle(tr("النص", "Text"))
     Choice(tr("اللغة", "Language"), if (settings.language == AppLanguage.ENGLISH) AppLanguage.ENGLISH else AppLanguage.ARABIC, listOf(AppLanguage.ARABIC to "العربية", AppLanguage.ENGLISH to "English")) { v -> onChange { it.copy(language = v) } }
     Choice(tr("السمة", "Theme"), settings.theme, listOf(ThemeMode.SYSTEM to tr("النظام", "System"), ThemeMode.LIGHT to tr("فاتحة", "Light"), ThemeMode.DARK to tr("داكنة", "Dark"))) { v -> onChange { it.copy(theme = v) } }
+    ColorThemeChoice(settings.colorTheme) { v -> onChange { it.copy(colorTheme = v) } }
     Choice(tr("اتجاه النص الافتراضي", "Default text direction"), settings.defaultDirection, listOf(TextDirection.AUTO to tr("تلقائي", "Auto"), TextDirection.RTL to tr("من اليمين", "Right to left"), TextDirection.LTR to tr("من اليسار", "Left to right"))) { v -> onChange { it.copy(defaultDirection = v) } }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(tr("حجم الخط: ${settings.fontSize}", "Font size: ${settings.fontSize}"), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)

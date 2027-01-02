@@ -78,6 +78,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -128,6 +129,8 @@ import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.SentIndex
 import io.github.ehabshweiki.repolens.core.NoteSelection
 import io.github.ehabshweiki.repolens.core.ThemeMode
+import io.github.ehabshweiki.repolens.core.ColorTheme
+import io.github.ehabshweiki.repolens.core.DesignTokens
 import io.github.ehabshweiki.repolens.core.UpdateRecord
 import kotlinx.coroutines.channels.Channel
 import java.io.File
@@ -306,8 +309,9 @@ fun darkFor(theme: ThemeMode): Boolean {
 }
 
 @Composable
-fun DesktopTheme(dark: Boolean, content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (dark) darkColorScheme() else lightColorScheme()) {
+fun DesktopTheme(dark: Boolean, colors: ColorTheme = ColorTheme.BLUE, content: @Composable () -> Unit) {
+    // ألوان اللوحة المختارة كما في أندرويد (P4.57)، لا ألوان Material الافتراضية الباهتة
+    MaterialTheme(colorScheme = DesignTokens.palette(colors).roles(dark).colorScheme(dark), typography = ContentDirectionTypography) {
         // الواجهة بالعربية من اليمين إلى اليسار، وبالإنجليزية من اليسار إلى اليمين
         CompositionLocalProvider(LocalLayoutDirection provides if (Lang.english) LayoutDirection.Ltr else LayoutDirection.Rtl) {
             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, content = content)
@@ -320,6 +324,8 @@ fun DesktopTheme(dark: Boolean, content: @Composable () -> Unit) {
 fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val scope = rememberCoroutineScope()
     val dark = darkFor(model.state.settings.theme)
+    // صفحة العارض تُقدَّم بخلفية اللوحة من أولها (P4.57)
+    SideEffect { viewer.palette = DesignTokens.palette(model.state.settings.colorTheme).theme.id }
     // الموضع المعروض (ملف أو مقارنة) يُبنى طلبه خارج خيط الواجهة (قراءة من git) ثم يُعرض
     var settingsOpen by remember { mutableStateOf(false) }
     var exportOpen by remember { mutableStateOf(false) }
@@ -339,7 +345,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             val spec = withContext(Dispatchers.IO) { DesktopRequests.opened(model.state, loc, scrollY, dark, model.localFiles(OpenedFiles.REPO)) }
             if (spec == null) {
                 viewer.ui.error = tr("الملف غير موجود.", "The file doesn't exist.")
-                viewer.placeholder(viewer.ui.error.orEmpty(), dark)
+                viewer.placeholder(viewer.ui.error.orEmpty(), dark, DesignTokens.palette(model.state.settings.colorTheme).theme.id)
             } else {
                 viewer.show(spec.key, spec.json)
                 model.shown(spec)
@@ -361,7 +367,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
         }
         if (spec == null) {
             viewer.ui.error = tr("الملف غير موجود في هذه النسخة.", "This file doesn't exist in this version.")
-            viewer.placeholder(viewer.ui.error.orEmpty(), dark)
+            viewer.placeholder(viewer.ui.error.orEmpty(), dark, DesignTokens.palette(model.state.settings.colorTheme).theme.id)
             return@LaunchedEffect
         }
         viewer.show(spec.key, spec.json)
@@ -372,7 +378,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
     val noRepos = model.state.repos.isEmpty()
     LaunchedEffect(empty, noRepos, dark, Lang.english) {
         viewer.dark = dark
-        if (empty) viewer.placeholder(if (noRepos) tr("أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً.", "Add a repository by its link above, then choose a file.") else tr("اختر ملفاً من القائمة.", "Choose a file from the list."), dark)
+        if (empty) viewer.placeholder(if (noRepos) tr("أضف مستودعاً برابطه في الأعلى، ثم اختر ملفاً.", "Add a repository by its link above, then choose a file.") else tr("اختر ملفاً من القائمة.", "Choose a file from the list."), dark, DesignTokens.palette(model.state.settings.colorTheme).theme.id)
     }
     // سطر من البحث في النص يُفتح والبحث فيه جارٍ: شريط البحث يظهر بالاستعلام نفسه
     LaunchedEffect(model.location) {
@@ -507,7 +513,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
             }
         }
     }
-    DesktopTheme(dark) { ThemedContextMenus {
+    DesktopTheme(dark, model.state.settings.colorTheme) { ThemedContextMenus {
         Column(Modifier.fillMaxSize().dragAndDropTarget(shouldStartDragAndDrop = { droppedFiles(it.awtTransferable, peek = true).isNotEmpty() }, target = dropTarget).onPointerEvent(PointerEventType.Release) { e ->
             // زرّا الفأرة الجانبيان (P5.10): رجوع وتقدّم في كل الواجهة، وفي العارض برسالة منه
             when (e.button) {

@@ -20,7 +20,9 @@ if (test) {
     legalComments: 'none',
     logLevel: 'info',
   });
-  for (const f of ['viewer.html', 'viewer.css']) copyFileSync(`static/${f}`, `${out}/${f}`);
+  copyFileSync('static/viewer.html', `${out}/viewer.html`);
+  // لوحات الألوان (P4.57) تُصنع من design/palettes.json (npm run design) وتُلحق بأنماط العارض
+  writeFileSync(`${out}/viewer.css`, readFileSync('static/viewer.css', 'utf8') + '\n' + readFileSync('static/palettes.css', 'utf8'));
   // المعادلات والمخططات: تُحمَّل في الصفحة حين يحتاجها مستند فقط (ملفات محلية، لا شبكة)
   copyFileSync('node_modules/katex/dist/katex.min.js', `${out}/katex.min.js`);
   copyFileSync('node_modules/katex/dist/katex.min.css', `${out}/katex.min.css`);

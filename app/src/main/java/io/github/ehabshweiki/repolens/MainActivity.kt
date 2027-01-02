@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
                 enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
                 onDispose {}
             }
-            RepoLensTheme(theme) { MainScreen(vm, pool) }
+            RepoLensTheme(theme, state.settings.colorTheme) { MainScreen(vm, pool) }
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

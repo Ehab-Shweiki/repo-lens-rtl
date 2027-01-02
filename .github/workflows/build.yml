@@ -39,6 +39,8 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npm run typecheck
+          # ألوان التطبيقين والعارض كما في design/palettes.json (P4.57)
+          npm run design:check
           npm test
 
       # مفتاح Google Play اختياري: إن وُجدت الأسرار يُوقَّع الإصدار به، وإلا بمفتاح التثبيت المباشر.

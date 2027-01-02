@@ -259,6 +259,7 @@ fun IssueScreen(env: ScreenEnv, loc: Location.Issue) {
     val ui = webView.ui
     val labels = remember { ViewerRequests.labels(context) }
     val dark = LocalDarkTheme.current
+    val accent = LocalViewerAccent.current
     val fetching = vm.operations.collectAsStateWithLifecycle().value.containsKey(repo.id)
     val web = GitHubLinks.item(vm.gitHubWeb, remote, loc.number, item?.pull == true)
     var menu by remember { mutableStateOf(false) }
@@ -278,7 +279,7 @@ fun IssueScreen(env: ScreenEnv, loc: Location.Issue) {
     )
 
     // الصفحة تُكتب من جديد كلما قُرئت (readAt) أو تغيّر ما يغيّر العرض
-    LaunchedEffect(view?.readAt, env.state.settings, dark) {
+    LaunchedEffect(view?.readAt, env.state.settings, dark, accent) {
         val v = view ?: return@LaunchedEffect
         val it = v.item ?: return@LaunchedEffect
         val text = ItemDocs.markdown(it, v.entries, remote, words) { ms ->
@@ -286,7 +287,7 @@ fun IssueScreen(env: ScreenEnv, loc: Location.Issue) {
         }
         val spec = withContext(Dispatchers.IO) {
             val git = vm.repos.get(repo.id) ?: return@withContext null
-            ViewerRequests.document(env.state, git, repo, "#${it.number}", text, v.readAt.toString(), env.tab.current.scrollY, labels, dark)
+            ViewerRequests.document(env.state, git, repo, "#${it.number}", text, v.readAt.toString(), env.tab.current.scrollY, labels, dark, accent)
         }
         if (spec == null) {
             ui.loading = false

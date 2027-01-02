@@ -212,10 +212,11 @@ fun ViewerScreen(env: ScreenEnv, loc: Location) {
 
     // بناء طلب العرض (قراءة من Git خارج الخيط الرئيسي) ثم عرضه
     val dark = LocalDarkTheme.current
-    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark, if (usesLocal) localChanges else 0) {
+    val accent = LocalViewerAccent.current
+    LaunchedEffect(loc, env.state.settings, direction, repo.branch, repo.lastFetchedAt, dark, accent, if (usesLocal) localChanges else 0) {
         val spec: ViewerSpec? = withContext(Dispatchers.IO) {
             val git = vm.repos.get(repo.id) ?: return@withContext null
-            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark, local = if (usesLocal) vm.repos.local(repo.id) else null)
+            ViewerRequests.build(env.state, git, repo, loc, env.tab.current.scrollY, labels, dark, accent = accent, local = if (usesLocal) vm.repos.local(repo.id) else null)
         }
         if (spec == null) {
             ui.loading = false

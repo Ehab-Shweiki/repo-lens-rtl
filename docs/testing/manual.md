@@ -1421,3 +1421,13 @@ Windows, the MSI of this commit or the next release, signed in to GitHub with a 
 | MT-674 | Accounts -> the account's list -> *Add* on a private repository | The window closes, the bar counts to 100%, then says *Opening …*, then the repository opens with its README | not run |
 | MT-675 | The same with a large repository; *Cancel* while it counts, and again while it says *Opening …* | The bar goes at once and *Cloning … was cancelled* shows; the repository is not in the list; adding it again works | not run |
 | MT-676 | *Update all*, then close the repositories panel (or narrow the window) while it runs; press F5 on a repository | The update ends with its message, and the bar does not stay | not run |
+
+## Colour themes (P4.57)
+
+Android 12 or later, and Windows ([report](reports/2027-01-02-p4.57.md)).
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-677 | Android: Settings -> *Colours* -> each circle, in light and in dark; then *Device* | The bars, buttons, chips and the document's links take each palette at once; *Paper* gives the document and the screens a warm page; *Device* returns to the wallpaper's colours | not run |
+| MT-678 | Windows: Settings -> *Colours* -> each circle, with a document open, in light and in dark | The same palettes as on the phone, the window's buttons and the tab in the palette's colour; no lilac anywhere | not run |
+| MT-679 | Both: close and open the app again; change *Theme* to *Dark* with *Paper* chosen | The chosen colours stay; *Paper* in dark is a dark brown page with light text | not run |

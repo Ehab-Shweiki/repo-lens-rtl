@@ -39,6 +39,10 @@ export interface OpenRequest {
     fontFamily?: string;
     wrap: boolean;
     theme?: 'light' | 'dark';
+    /** لوحة الألوان (P4.57): `paper` تغيّر خلفية الصفحة ونصها، والبقية لون الروابط وحده ([accent]). */
+    palette?: string;
+    /** لون الروابط #RRGGBB: اللون الأساسي لألوان الواجهة. */
+    accent?: string;
     /** ملاءمة الجداول لعرض الشاشة: بلا، أو العرض نفسه، أو العرض مضروباً في tableFactor. */
     tableFit?: TableFit;
     tableFactor?: number;
@@ -150,6 +154,15 @@ function setStyle(s: OpenRequest['style']): void {
   tables.layout();
 }
 
+/** ألوان الواجهة في الصفحة (P4.57): لوحتها، ولون روابطها إن كان لوناً صحيحاً. */
+export function applyPalette(palette?: string, accent?: string): void {
+  const root = document.documentElement;
+  if (palette && /^[a-z]+$/.test(palette)) root.dataset.palette = palette;
+  else delete root.dataset.palette;
+  if (accent && /^#[0-9a-fA-F]{6}$/.test(accent)) root.style.setProperty('--link', accent);
+  else root.style.removeProperty('--link');
+}
+
 function applyStyle(s: OpenRequest['style']): void {
   const family = s.fontFamily ? `font-family:${String(s.fontFamily).replace(/[;{}<>]/g, '')};` : '';
   userStyle.textContent =
@@ -158,6 +171,7 @@ function applyStyle(s: OpenRequest['style']): void {
   document.body.classList.toggle('wrap', !!s.wrap);
   document.body.classList.toggle('no-strike', s.strike === false);
   document.documentElement.dataset.theme = s.theme === 'dark' ? 'dark' : 'light';
+  applyPalette(s.palette, s.accent);
   tables.setFit(s.tableFit, s.tableFactor);
 }
 
@@ -658,13 +672,14 @@ async function exportPage(id: number, req: ExportRequest): Promise<void> {
  * لا ملف معروض (سطح المكتب قبل إضافة مستودع أو اختيار ملف، P5.10): خلفية السمة المختارة ونصّ [text] في الوسط، بدل
  * صفحة بيضاء في الوضع الداكن. العارض نافذة أصلية فوق الواجهة، فلا يظهر نصّ يُرسم تحته.
  */
-function placeholder(text: string, theme?: string): void {
+function placeholder(text: string, theme?: string, palette?: string): void {
   shownDoc = '';
   changes.reset();
   finder.clear();
   comments.reset();
   notes.reset();
   document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  if (palette !== undefined) applyPalette(palette);
   document.body.dataset.kind = 'empty';
   content.textContent = '';
   const p = document.createElement('div');

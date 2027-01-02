@@ -87,6 +87,32 @@ class ViewerRequestsTest {
     }
 
     @Test
+    fun theChosenColoursReachTheViewerAsAPaletteAndALinkColour() {
+        // ألوان الجهاز بلا لون معروف (سطح المكتب، أندرويد قبل 12): الأزرق
+        val device = ViewerRequests.style(ViewSettings(), dark = false)
+        assertEquals("blue", device.str("palette"))
+        assertEquals("#0B6BCB", device.str("accent"))
+        // ألوان الجهاز بلونها (أندرويد 12 وما بعده)
+        val dynamic = ViewerRequests.style(ViewSettings(), dark = false, accent = "#123456")
+        assertEquals("device", dynamic.str("palette"))
+        assertEquals("#123456", dynamic.str("accent"))
+        // لوحة مختارة: لونها الأساسي في السمة المعمول بها
+        val green = ViewerRequests.style(ViewSettings(colorTheme = ColorTheme.GREEN), dark = true)
+        assertEquals("green", green.str("palette"))
+        assertEquals("#3FB950", green.str("accent"))
+        assertEquals("paper", ViewerRequests.style(ViewSettings(colorTheme = ColorTheme.PAPER), dark = false).str("palette"))
+        // كل لوحة لها دورها في Material 3، وخلفيتها خلفية العارض
+        assertEquals(ColorTheme.entries.size - 1, DesignTokens.palettes.size)
+        assertEquals(0xFFFFFFFF, DesignTokens.palette(ColorTheme.BLUE).light.background)
+        assertEquals(0xFF0D1117, DesignTokens.palette(ColorTheme.PURPLE).dark.surface)
+        assertEquals(0xFFF4ECD8, DesignTokens.palette(ColorTheme.PAPER).light.background)
+        // ما حفظه إصدار قديم بلا هذا الحقل يُقرأ بألوان الجهاز
+        val old = java.io.File.createTempFile("state", ".json").apply { writeText("{\"settings\":{\"fontSize\":17}}"); deleteOnExit() }
+        assertEquals(ColorTheme.DEVICE, StateStore(old).load().settings.colorTheme)
+        assertEquals(17, StateStore(old).load().settings.fontSize)
+    }
+
+    @Test
     fun theDisplaySettingsAreSentAsTheViewerReadsThemTheSameForAFileAComparisonAndAPage() {
         val s = ViewSettings(fontSize = 18, wrapCode = true, diffInline = DiffInline.UNDER, strikeRemoved = false)
         val state = AppState(repos = listOf(entry), settings = s)

@@ -14,11 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import io.github.ehabshweiki.repolens.core.ThemeMode
+import io.github.ehabshweiki.repolens.core.ColorTheme
+import io.github.ehabshweiki.repolens.core.DesignTokens
+import androidx.compose.material3.ColorScheme
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
-private val Light = lightColorScheme(primary = Color(0xFF0B6BCB), secondary = Color(0xFF1B81A8))
-private val Dark = darkColorScheme(primary = Color(0xFF6CB6FF), secondary = Color(0xFF58A6C8), background = Color(0xFF0D1117), surface = Color(0xFF0D1117))
 
 val AddedColor = Color(0xFF2EA043)
 val RemovedColor = Color(0xFFF85149)
@@ -27,22 +29,113 @@ val ModifiedColor = Color(0xFF1B81A8)
 /** هل السمة المعمول بها داكنة (بعد حسم اختيار المستخدم أو سمة النظام)؟ يحتاجها العارض لأنه صفحة ويب. */
 val LocalDarkTheme = staticCompositionLocalOf { false }
 
+/** لون روابط العارض حين تكون الألوان ألوان الجهاز (P4.57)؛ null: لون اللوحة المختارة، يعرفه العارض من النواة. */
+val LocalViewerAccent = staticCompositionLocalOf<String?> { null }
+
+/** هل تُتاح ألوان الجهاز (أندرويد 12 وما بعده)؟ */
+val deviceColorsAvailable: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
 @Composable
-fun RepoLensTheme(mode: ThemeMode, content: @Composable () -> Unit) {
+fun RepoLensTheme(mode: ThemeMode, colors: ColorTheme = ColorTheme.DEVICE, content: @Composable () -> Unit) {
     val dark = when (mode) {
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
     val context = LocalContext.current
+    val device = colors == ColorTheme.DEVICE && deviceColorsAvailable
+    // ألوان الجهاز، أو إحدى لوحات design/palettes.json كما في سطح المكتب (P4.57)
     val scheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        dark -> Dark
-        else -> Light
+        device && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        else -> DesignTokens.palette(colors).roles(dark).colorScheme(dark)
     }
-    CompositionLocalProvider(LocalDarkTheme provides dark) {
+    val accent = if (device) DesignTokens.hex(scheme.primary.toArgb().toLong()) else null
+    CompositionLocalProvider(LocalDarkTheme provides dark, LocalViewerAccent provides accent) {
         MaterialTheme(colorScheme = scheme, typography = ContentDirectionTypography, content = content)
     }
+}
+
+/**
+ * أدوار لوحة من [DesignTokens] (P4.57) لوحةَ ألوان Material 3، فاتحة أو داكنة. هي نفسها في أندرويد وسطح المكتب:
+ * القيم من design/palettes.json.
+ */
+fun DesignTokens.Roles.colorScheme(dark: Boolean): ColorScheme {
+    val r = this
+    return if (dark) darkColorScheme(
+        primary = Color(r.primary),
+        onPrimary = Color(r.onPrimary),
+        primaryContainer = Color(r.primaryContainer),
+        onPrimaryContainer = Color(r.onPrimaryContainer),
+        inversePrimary = Color(r.inversePrimary),
+        secondary = Color(r.secondary),
+        onSecondary = Color(r.onSecondary),
+        secondaryContainer = Color(r.secondaryContainer),
+        onSecondaryContainer = Color(r.onSecondaryContainer),
+        tertiary = Color(r.tertiary),
+        onTertiary = Color(r.onTertiary),
+        tertiaryContainer = Color(r.tertiaryContainer),
+        onTertiaryContainer = Color(r.onTertiaryContainer),
+        background = Color(r.background),
+        onBackground = Color(r.onBackground),
+        surface = Color(r.surface),
+        onSurface = Color(r.onSurface),
+        surfaceVariant = Color(r.surfaceVariant),
+        onSurfaceVariant = Color(r.onSurfaceVariant),
+        surfaceTint = Color(r.surfaceTint),
+        inverseSurface = Color(r.inverseSurface),
+        inverseOnSurface = Color(r.inverseOnSurface),
+        error = Color(r.error),
+        onError = Color(r.onError),
+        errorContainer = Color(r.errorContainer),
+        onErrorContainer = Color(r.onErrorContainer),
+        outline = Color(r.outline),
+        outlineVariant = Color(r.outlineVariant),
+        scrim = Color(r.scrim),
+        surfaceBright = Color(r.surfaceBright),
+        surfaceDim = Color(r.surfaceDim),
+        surfaceContainer = Color(r.surfaceContainer),
+        surfaceContainerHigh = Color(r.surfaceContainerHigh),
+        surfaceContainerHighest = Color(r.surfaceContainerHighest),
+        surfaceContainerLow = Color(r.surfaceContainerLow),
+        surfaceContainerLowest = Color(r.surfaceContainerLowest),
+    ) else lightColorScheme(
+        primary = Color(r.primary),
+        onPrimary = Color(r.onPrimary),
+        primaryContainer = Color(r.primaryContainer),
+        onPrimaryContainer = Color(r.onPrimaryContainer),
+        inversePrimary = Color(r.inversePrimary),
+        secondary = Color(r.secondary),
+        onSecondary = Color(r.onSecondary),
+        secondaryContainer = Color(r.secondaryContainer),
+        onSecondaryContainer = Color(r.onSecondaryContainer),
+        tertiary = Color(r.tertiary),
+        onTertiary = Color(r.onTertiary),
+        tertiaryContainer = Color(r.tertiaryContainer),
+        onTertiaryContainer = Color(r.onTertiaryContainer),
+        background = Color(r.background),
+        onBackground = Color(r.onBackground),
+        surface = Color(r.surface),
+        onSurface = Color(r.onSurface),
+        surfaceVariant = Color(r.surfaceVariant),
+        onSurfaceVariant = Color(r.onSurfaceVariant),
+        surfaceTint = Color(r.surfaceTint),
+        inverseSurface = Color(r.inverseSurface),
+        inverseOnSurface = Color(r.inverseOnSurface),
+        error = Color(r.error),
+        onError = Color(r.onError),
+        errorContainer = Color(r.errorContainer),
+        onErrorContainer = Color(r.onErrorContainer),
+        outline = Color(r.outline),
+        outlineVariant = Color(r.outlineVariant),
+        scrim = Color(r.scrim),
+        surfaceBright = Color(r.surfaceBright),
+        surfaceDim = Color(r.surfaceDim),
+        surfaceContainer = Color(r.surfaceContainer),
+        surfaceContainerHigh = Color(r.surfaceContainerHigh),
+        surfaceContainerHighest = Color(r.surfaceContainerHighest),
+        surfaceContainerLow = Color(r.surfaceContainerLow),
+        surfaceContainerLowest = Color(r.surfaceContainerLowest),
+    )
 }
 
 /**

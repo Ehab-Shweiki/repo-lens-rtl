@@ -344,6 +344,9 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
     /** السمة داكنة: الصفحة تُحمَّل بخلفيتها، فلا تومض بيضاء قبل أول رسم (P5.10). */
     @Volatile
     var dark = false
+
+    /** لوحة الألوان (P4.57): الورقية تغيّر خلفية الصفحة قبل أن يعمل نصّها البرمجي. */
+    var palette = "blue"
     /** رقم آخر طلب عُرض: رسالة «rendered» تحمله، وما يحمل رقماً أقدم جواب لطلب سابق. */
     var token = 0
         private set
@@ -438,7 +441,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
                 // جسر سطح المكتب قبل العارض: يعرّف window.Bridge قبل أول رسالة («ready»)
                 val html = javaClass.classLoader.getResource("web/viewer.html")?.readText()
                     ?.replace("<script src=\"viewer.js\"></script>", "<script src=\"bridge.js\"></script>\n<script src=\"viewer.js\"></script>")
-                    ?.replace("<html>", if (dark) "<html data-theme=\"dark\">" else "<html>")
+                    ?.replace("<html>", "<html data-palette=\"$palette\"" + (if (dark) " data-theme=\"dark\">" else ">"))
                 if (html == null) notFound() else Bytes(200, "text/html", html.toByteArray(), emptyMap())
             }
             path.startsWith("/assets/web/") && ".." !in path -> resource("web/" + path.removePrefix("/assets/web/"), path)
@@ -617,8 +620,9 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
      * لا ملف معروض (P5.10): الصفحة بخلفية السمة ونصّ [text] في وسطها. العارض نافذة أصلية فوق الواجهة على ويندوز،
      * فنصّ يُرسم تحته لا يظهر، وصفحته الفارغة بيضاء في الوضع الداكن. والعرض التالي يُرسم ولو كان بالمفتاح نفسه.
      */
-    fun placeholder(text: String, dark: Boolean) {
+    fun placeholder(text: String, dark: Boolean, palette: String = this.palette) {
         this.dark = dark
+        this.palette = palette
         shownKey = null
         token++
         ui.loading = false
@@ -627,7 +631,7 @@ class ChromiumViewer(cef: CefApp, private val host: Host) {
         ui.changeTotal = 0
         ui.resetNotes()
         ui.resetComments()
-        val js = "window.viewer && window.viewer.placeholder(${JsonPrimitive(text)}, ${JsonPrimitive(if (dark) "dark" else "light")})"
+        val js = "window.viewer && window.viewer.placeholder(${JsonPrimitive(text)}, ${JsonPrimitive(if (dark) "dark" else "light")}, ${JsonPrimitive(palette)})"
         lastShown = js
         if (ready) run(js) else pending = js
     }

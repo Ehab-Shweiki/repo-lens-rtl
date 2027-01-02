@@ -43,8 +43,14 @@ object ViewerRequests {
         put("matchCase", o.matchCase)
     }
 
-    /** إعدادات العرض كما يقرؤها العارض (`style`)، لكل طلب. */
-    fun style(s: ViewSettings, dark: Boolean): JsonObject = buildJsonObject {
+    /**
+     * إعدادات العرض كما يقرؤها العارض (`style`)، لكل طلب. [accent] لون الروابط حين تكون الألوان ألوان الجهاز
+     * (أندرويد يعرفه وحده)؛ وإلا فهو اللون الأساسي للوحة المختارة (P4.57). وألوان الجهاز بلا لون معروف هي الأزرق.
+     */
+    fun style(s: ViewSettings, dark: Boolean, accent: String? = null): JsonObject = buildJsonObject {
+        val theme = if (s.colorTheme == ColorTheme.DEVICE && accent == null) ColorTheme.BLUE else s.colorTheme
+        put("palette", theme.id)
+        (accent ?: DesignTokens.hex(DesignTokens.palette(theme).roles(dark).primary)).let { put("accent", it) }
         put("fontSize", s.fontSize)
         put("lineHeight", s.lineHeight.toDouble())
         put("wrap", s.wrapCode)
@@ -99,6 +105,7 @@ object ViewerRequests {
         labels: JsonObject,
         rawBase: String,
         dark: Boolean = false,
+        accent: String? = null,
     ): ViewerSpec? {
         val s = state.settings
         val commit = repo.resolveCommit(entry.branch)?.name ?: return null
@@ -106,7 +113,7 @@ object ViewerRequests {
         val json = buildJsonObject {
             put("rawBase", rawBase)
             put("granularity", "word")
-            put("style", style(s, dark))
+            put("style", style(s, dark, accent))
             put("labels", labels)
             put("scrollY", scrollY)
             put("repo", entry.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))
@@ -116,7 +123,7 @@ object ViewerRequests {
             put("direction", dir.name.lowercase())
             put("text", text)
         }
-        return ViewerSpec("${entry.id}|$path|$version|${text.length}|$dir|${viewKey(s)}|$dark", json, FileKind.MARKDOWN, commit, null)
+        return ViewerSpec("${entry.id}|$path|$version|${text.length}|$dir|${viewKey(s)}|$dark|$accent", json, FileKind.MARKDOWN, commit, null)
     }
 
     /**
@@ -136,13 +143,14 @@ object ViewerRequests {
         labels: JsonObject,
         rawBase: String,
         dark: Boolean = false,
+        accent: String? = null,
         local: LocalFiles? = null,
     ): ViewerSpec? {
         val s = state.settings
         fun JsonObjectBuilder.common() {
             put("rawBase", rawBase)
             put("granularity", "word")
-            put("style", style(s, dark))
+            put("style", style(s, dark, accent))
             put("labels", labels)
             put("scrollY", scrollY)
             put("repo", entry?.remote?.let { r -> buildJsonObject { put("host", r.host); put("owner", r.owner); put("name", r.name) } } ?: JsonObject(emptyMap()))

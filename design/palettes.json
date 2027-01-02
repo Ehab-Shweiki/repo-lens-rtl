@@ -1,0 +1,18 @@
+{
+  "note": "The source of the apps' colours. web/tools/design.mjs makes tokens.json, core's DesignTokens.kt and the viewer's palettes.css from it: run `npm run design` in web/ after a change here.",
+  "background": { "light": "#FFFFFF", "dark": "#0D1117" },
+  "palettes": [
+    { "id": "blue", "ar": "أزرق", "en": "Blue", "light": "#0B6BCB", "dark": "#6CB6FF", "secondary": { "light": "#1B81A8", "dark": "#58A6C8" } },
+    { "id": "green", "ar": "أخضر", "en": "Green", "light": "#1A7F37", "dark": "#3FB950" },
+    { "id": "purple", "ar": "بنفسجي", "en": "Purple", "light": "#8250DF", "dark": "#BC8CFF" },
+    { "id": "orange", "ar": "برتقالي", "en": "Orange", "light": "#BC4C00", "dark": "#F0883E" },
+    { "id": "rose", "ar": "وردي", "en": "Rose", "light": "#BF3989", "dark": "#F778BA" },
+    {
+      "id": "paper", "ar": "ورقي", "en": "Paper", "light": "#8A5A2B", "dark": "#D9A766",
+      "page": {
+        "light": { "bg": "#F4ECD8", "fg": "#3B2F22", "muted": "#6B5B45", "border": "#D6C7A6", "code-bg": "#EBE1C8", "quote": "#D6C7A6" },
+        "dark": { "bg": "#1C1812", "fg": "#E8DCC6", "muted": "#A89880", "border": "#4A3F30", "code-bg": "#262019", "quote": "#4A3F30" }
+      }
+    }
+  ]
+}

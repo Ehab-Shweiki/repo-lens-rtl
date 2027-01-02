@@ -312,6 +312,8 @@ data class ViewSettings(
     val wrapCode: Boolean = false,
     val defaultDirection: TextDirection = TextDirection.AUTO,
     val theme: ThemeMode = ThemeMode.SYSTEM,
+    /** ألوان الواجهة والروابط (P4.57): ألوان الجهاز أو إحدى لوحات [DesignTokens]. */
+    val colorTheme: ColorTheme = ColorTheme.DEVICE,
     /** إظهار أعداد السطور المضافة والمحذوفة بجانب الملفات والتحديثات. */
     val showLineCounts: Boolean = true,
     /** عرض الملفات المتغيرة قائمةً أو شجرة. */

@@ -6,6 +6,12 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P4.57 Colour themes
+
+- **Both apps:** *Colours* in Settings: the device's colours (Android 12 and later) or Blue, Green, Purple,
+  Orange, Rose and Paper. The document's links take the colour; *Paper* gives a warm page for reading.
+- **Windows:** the screens take the same colours as the phone instead of Material's pale default.
+
 ### P5.13 A clone from the accounts window no longer hangs
 
 - **Windows:** adding a repository from the accounts window no longer stays at *100%* with *Cancel* doing

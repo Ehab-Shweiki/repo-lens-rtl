@@ -8,7 +8,9 @@
   "scripts": {
     "build": "node build.mjs",
     "typecheck": "tsc --noEmit",
-    "test": "node build.mjs --test && node --test dist-test/*.test.js"
+    "test": "node build.mjs --test && node --test dist-test/*.test.js",
+    "design": "node tools/design.mjs",
+    "design:check": "node tools/design.mjs --check"
   },
   "dependencies": {
     "@mermaid-js/tiny": "^12.4.1",
@@ -21,6 +23,7 @@
     "plotly.js-gl3d-dist-min": "^4.3.1"
   },
   "devDependencies": {
+    "@material/material-color-utilities": "^0.4.0",
     "@types/markdown-it": "^14.1.2",
     "@types/node": "^20.0.0",
     "esbuild": "^0.25.0",

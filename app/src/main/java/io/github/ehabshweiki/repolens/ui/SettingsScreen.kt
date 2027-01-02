@@ -2,6 +2,27 @@
 
 package io.github.ehabshweiki.repolens.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import io.github.ehabshweiki.repolens.core.ColorTheme
+import io.github.ehabshweiki.repolens.core.DesignTokens
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -67,6 +88,46 @@ internal val DIFF_INLINES = listOf(
     DiffInline.IN_LINE to R.string.diff_inline_line,
     DiffInline.UNDER to R.string.diff_inline_under,
 )
+
+/**
+ * ألوان الواجهة والروابط (P4.57): ألوان الجهاز (أندرويد 12 وما بعده)، ثم دائرة بلون كل لوحة من [DesignTokens]،
+ * كما في تطبيق ويندوز. المختارة بعلامة.
+ */
+@Composable
+private fun ColorThemeChoice(value: ColorTheme, onPick: (ColorTheme) -> Unit) {
+    val dark = LocalDarkTheme.current
+    val arabic = LocalConfiguration.current.locales[0].language == "ar"
+    val chosen = if (value == ColorTheme.DEVICE && !deviceColorsAvailable) ColorTheme.BLUE else value
+    Text(stringResource(R.string.colors), style = MaterialTheme.typography.titleSmall)
+    FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (deviceColorsAvailable) {
+            val scheme = MaterialTheme.colorScheme
+            // ألوان الجهاز: لونها الحالي إن كانت المختارة، وإلا أيقونة عامة
+            Swatch(stringResource(R.string.colors_device), if (chosen == ColorTheme.DEVICE) scheme.primary else scheme.surfaceVariant, if (chosen == ColorTheme.DEVICE) scheme.onPrimary else scheme.onSurfaceVariant, chosen == ColorTheme.DEVICE, Icons.Filled.Palette) { onPick(ColorTheme.DEVICE) }
+        }
+        DesignTokens.palettes.forEach { p ->
+            val r = p.roles(dark)
+            Swatch(if (arabic) p.ar else p.en, Color(r.primary), Color(r.onPrimary), chosen == p.theme, null) { onPick(p.theme) }
+        }
+    }
+}
+
+@Composable
+private fun Swatch(name: String, fill: Color, on: Color, selected: Boolean, icon: ImageVector?, onClick: () -> Unit) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(56.dp).clickable(onClick = onClick).semantics { contentDescription = name; this.selected = selected }) {
+        Box(
+            Modifier.size(40.dp).clip(CircleShape).background(fill)
+                .border(if (selected) 3.dp else 1.dp, if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.outlineVariant, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                selected -> Icon(Icons.Filled.Check, null, tint = on, modifier = Modifier.size(22.dp))
+                icon != null -> Icon(icon, null, tint = on, modifier = Modifier.size(22.dp))
+            }
+        }
+        Text(name, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    }
+}
 
 /** الخيار من قائمة واحدة: أزرار متجاورة، وتحتها شرح إن كان. */
 @Composable
@@ -183,6 +244,7 @@ private fun DisplaySettings(s: ViewSettings, update: ((ViewSettings) -> ViewSett
     // أسماء اللغتين بلغتيهما، في كل واجهة (P4.48)
     Choice(R.string.language, s.language, listOf(AppLanguage.SYSTEM to R.string.language_system, AppLanguage.ARABIC to R.string.language_arabic, AppLanguage.ENGLISH to R.string.language_english)) { v -> update { it.copy(language = v) } }
     Choice(R.string.theme, s.theme, listOf(ThemeMode.SYSTEM to R.string.theme_system, ThemeMode.LIGHT to R.string.theme_light, ThemeMode.DARK to R.string.theme_dark)) { v -> update { it.copy(theme = v) } }
+    ColorThemeChoice(s.colorTheme) { v -> update { it.copy(colorTheme = v) } }
     Choice(R.string.default_direction, s.defaultDirection, listOf(TextDirection.AUTO to R.string.dir_auto, TextDirection.RTL to R.string.dir_rtl, TextDirection.LTR to R.string.dir_ltr)) { v -> update { it.copy(defaultDirection = v) } }
     Switched(R.string.wrap_code, s.wrapCode) { c -> update { it.copy(wrapCode = c) } }
     TableSettings(s.tableFit, s.tableFactor) { fit, factor -> update { it.copy(tableFit = fit, tableFactor = factor) } }

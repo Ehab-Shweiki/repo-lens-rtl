@@ -208,6 +208,8 @@
     <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
+    <string name="colors">Colours</string>
+    <string name="colors_device">Device</string>
     <string name="bg_title">Background updates</string>
     <string name="bg_enable">Check the repositories for changes</string>
     <string name="bg_hours">%1$d h</string>
