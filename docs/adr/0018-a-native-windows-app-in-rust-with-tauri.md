@@ -45,6 +45,37 @@ for the language (Arabic, right to left), the display and speed.
 4. **The installer keeps the upgrade code** of today's MSI, so it replaces the Compose app in place
    ([ADR-0014](0014-update-in-place.md)).
 
+**What is written in what.** The Windows app has no Kotlin and no JVM:
+
+| Part | Language | From where |
+| --- | --- | --- |
+| The viewer (the file, comparisons, notes and comments in place) | TypeScript | `web/` as it is, the same bundle as Android |
+| The screens (repositories, tree, tabs, history, settings, dialogs) | TypeScript, HTML and CSS | new, in `desktop-native/ui/`, beside the viewer |
+| The work behind them (git, the sites' APIs, files, tokens, notices, the tray) | Rust | new, in `desktop-native/src-tauri/`: `core`'s Kotlin ported |
+
+`core` cannot be called from Rust as it is. It stands on the JVM: JGit, Java's HTTP (`HttpURLConnection`) and `javax.crypto`
+have no Kotlin/Native form, so it cannot be compiled to a Windows library. And running it beside the app in
+a JVM would bring back the runtime this decision removes. So `core` is ported to Rust, and Android keeps the
+Kotlin one. The two stay equal through shared cases (see Consequences).
+
+**The look: the Android app's.** The Compose app looks faded and unlike the phone for reasons in its code,
+not in Compose. Its theme is Material's default (`lightColorScheme()` and `darkColorScheme()`, a lilac
+baseline), where Android uses the app's blue palette, or the wallpaper's colours from Android 12. Its
+typography keeps the layout's direction for every text, where Android takes each text's direction from its
+first strong letter. And its menus are drawn by Skia with another font than the document's Chromium. The
+native app keeps one design for both apps:
+
+- **The same design values**: colours (light and dark, and the added, removed and changed colours), type
+  sizes, corners and spacing, written once in `design/tokens.json`. Android's theme and the native app's CSS
+  variables are generated from that file, so a change reaches both.
+- **The same screens' shape**: the top bar, lists, cards, menus, dialogs and the message bar follow
+  Material 3 as on Android, laid out for a mouse and a wide window. On Windows the system's accent colour can
+  stand where Android uses the wallpaper's colours.
+- **One text engine**: menus, dialogs and the document are drawn by the same WebView2 with the same font.
+  Arabic shapes and wraps alike everywhere, and each text takes its own direction (`dir="auto"`).
+- **Checked, not assumed**: P6.1 takes screenshots of the screens in light and dark, in Arabic and English,
+  in CI, beside the Android app's screens for the same state.
+
 **Why not C#.** WinUI 3 (or WPF) with the WebView2 control would show the same viewer as fast. But the screens
 would be XAML: a second UI toolkit with its own right-to-left rules (`FlowDirection`) and text stack beside the
 viewer's, kept in step by hand. It is Windows only, and its core could never serve the Android app. C#'s
