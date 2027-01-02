@@ -1069,4 +1069,129 @@ class DesktopModelTest {
         assertEquals(emptyList<String>(), missing)
         assertTrue("chartTouch" in DesktopRequests.labels)
     }
+
+    // ───── ما كان في أندرويد وحده (P5.12) ─────
+
+    private fun link(path: String, line: Int? = null, lineEnd: Int? = null) = buildJsonObject {
+        put("kind", "repo")
+        put("path", path)
+        line?.let { put("line", it) }
+        lineEnd?.let { put("lineEnd", it) }
+    }
+
+    @Test
+    fun aLinkFollowsTheShownVersionItsLinesLocalAndOpenedFilesAndSaysWhenMissing() {
+        write("docs/new.md", "# جديد\n")
+        commit("four")
+        val m = added()
+        val id = m.selectedId!!
+        // في نسخة قديمة: الرابط في تلك النسخة، وما أُضيف بعدها ليس فيها فيقال ذلك
+        m.navigate(Location.File(id, "README.md", commits[0]))
+        m.onLink(link("docs/guide.md"), newTab = false)
+        assertEquals(Location.File(id, "docs/guide.md", commits[0]), m.location)
+        m.onLink(link("docs/new.md"), newTab = false)
+        assertEquals("غير موجود في هذه النسخة: docs/new.md", m.message)
+        assertEquals(Location.File(id, "docs/guide.md", commits[0]), m.location)
+        // على رأس الفرع: السطر الأول والأخير معاً
+        m.navigate(Location.File(id, "README.md"))
+        m.onLink(link("docs/new.md", line = 2, lineEnd = 3), newTab = false)
+        assertEquals(Location.File(id, "docs/new.md", line = 2, lineEnd = 3), m.location)
+        // ملف محلي أُضيف باليد، ومجلده في القائمة
+        m.localFiles(id)!!.add("notes/mine.md", "# محلي\n".byteInputStream())
+        m.onLink(link("notes/mine.md"), newTab = false)
+        assertEquals(Location.File(id, "notes/mine.md", local = true), m.location)
+        assertEquals("notes", m.dir)
+        // ملف فُتح من خارج التطبيق: رابطه إلى ملف فُتح معه، ولا مستودع وراءه
+        val outside = File(tmp, "downloads").apply { mkdirs() }
+        val plan = File(outside, "plan.md").apply { writeText("# خطة\n") }
+        val other = File(outside, "other.md").apply { writeText("[الخطة](plan.md)\n") }
+        runBlocking { m.openExternal(listOf(plan, other)) }
+        assertEquals(OpenedFiles.location("other.md"), m.location)
+        m.onLink(link("plan.md"), newTab = false)
+        assertEquals(OpenedFiles.location("plan.md"), m.location)
+        assertEquals(id, m.selectedId)
+        m.onLink(link("docs/guide.md"), newTab = false)
+        assertEquals("غير موجود في هذه النسخة: docs/guide.md", m.message)
+    }
+
+    @Test
+    fun theFileHistoryHasAReferenceCountsAndNumbersThatFollowTheSetting() {
+        write("docs/guide.md", "# دليل\n\nفقرة معدّلة.\n")
+        commit("four")
+        val m = added()
+        val id = m.selectedId!!
+        m.navigate(Location.File(id, "docs/guide.md"))
+        m.toggleHistory()
+        assertEquals(listOf(commits[3], commits[2], commits[0]), m.history.map { it.commit.id })
+        // أعداد سطور الملف: في commit وحده، وتراكمياً حتى المرجع (الحالية ما لم يُختر غيرها)
+        assertEquals(1 to 1, m.historyOwnCounts(m.history[0]))
+        assertNull(m.historyCumulativeCounts(0))
+        assertEquals(2 to 0, m.historyCumulativeCounts(2))
+        // مرجع آخر: الأعداد والنقرة إليه
+        m.useHistoryReference(m.history[1])
+        assertEquals(1, m.historyRefIndex())
+        assertEquals(1 to 1, m.historyCumulativeCounts(0))
+        assertEquals(2 to 0, m.historyCumulativeCounts(2))
+        m.historyTap(m.history[0])
+        val d = m.location as Location.Diff
+        assertEquals(commits[3] to commits[2], d.rev to d.baseRev)
+        // الحالية نفسها لا تكون مرجعاً غير الأصل، وملف آخر يُسقط المرجع
+        m.useHistoryReference(m.history[0])
+        assertNull(m.historyReference)
+        m.useHistoryReference(m.history[1])
+        m.navigate(Location.File(id, "README.md"))
+        m.loadHistory()
+        assertNull(m.historyReference)
+        // أرقام الـ commits على الفرع، وهي التي تُخفى بالخيار في السجلّ والملاحظات
+        assertEquals(mapOf(commits[0] to 1, commits[1] to 2, commits[2] to 3, commits[3] to 4), runBlocking { m.commitNumbers(id) })
+    }
+
+    @Test
+    fun theFileFilterAppliesToTheFolderListTheTreeAndSearch() {
+        write("src/App.kt", "fun main() {}\n")
+        write("docs/img/a.png", "png")
+        commit("four")
+        val m = added()
+        assertEquals(listOf("docs", "src", "README.md"), m.entries.map { it.name })
+        m.updateSettings { it.copy(fileFilter = io.github.ehabshweiki.repolens.core.FileFilterMode.MARKDOWN) }
+        // مجلد بلا ملف مطابق لا يظهر، ولا ملف غير مطابق
+        assertEquals(listOf("docs", "README.md"), m.entries.map { it.name })
+        m.goTo("docs")
+        assertEquals(listOf("guide.md"), m.entries.map { it.name })
+        m.setTreeMode(true)
+        m.expandAll()
+        assertEquals(listOf("docs", "docs/guide.md", "README.md"), m.tree!!.rows(m.treeOpen).map { it.path })
+        m.goTo("")
+        m.query = "App"
+        runBlocking { m.search() }
+        assertTrue(m.pathFound!!.hits.isEmpty())
+        m.searchMode = DesktopModel.SearchMode.TEXT
+        m.query = "fun main"
+        runBlocking { m.search() }
+        assertTrue(m.textFound!!.hits.isEmpty())
+        // أنواع مختارة: kt وحده
+        m.updateSettings { it.copy(fileFilter = io.github.ehabshweiki.repolens.core.FileFilterMode.CUSTOM, customFilter = "kt") }
+        assertEquals(listOf("src"), m.entries.map { it.name })
+        runBlocking { m.search() }
+        assertEquals(listOf("src/App.kt"), m.textFound!!.hits.map { it.path })
+        m.setTreeMode(false)
+    }
+
+    @Test
+    fun aRepositoryIsDeletedOnlyAfterAskingAndAFolderUpdatesItsOwnRepositories() {
+        val m = added()
+        val id = m.selectedId!!
+        val folder = m.createFolder("عمل", moveRepo = id)!!
+        val empty = m.createFolder("فارغ")!!
+        m.message = null
+        runBlocking { m.updateAll(empty) }
+        assertNull(m.message)
+        runBlocking { m.updateAll(folder) }
+        assertEquals("حُدِّث 1. لا جديد.", m.message)
+        // السؤال وحده لا يحذف شيئاً
+        m.removeFor = id
+        assertNotNull(m.state.repo(id))
+        m.remove(id)
+        assertNull(m.state.repo(id))
+    }
 }

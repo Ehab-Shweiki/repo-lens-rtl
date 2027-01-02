@@ -65,13 +65,6 @@ import io.github.ehabshweiki.repolens.core.WebHostKind
 import java.text.DateFormat
 import java.util.Date
 
-/** صفحة إنشاء رمز GitHub دقيق الصلاحيات، معبّأة بما يحتاجه التطبيق (docs/github-token.md). */
-private const val NEW_TOKEN_URL =
-    "https://github.com/settings/personal-access-tokens/new?name=RepoLens+RTL" +
-        "&description=Read+private+repositories%2C+add+files%2C+comment+and+sync+notes+from+RepoLens+RTL" +
-        // Contents للكتابة: إضافة الملفات إلى المستودع بطلب سحب أو commit (P4.55)
-        "&contents=write&pull_requests=write&issues=write&gists=write"
-
 /** المواقع التي يُضاف عليها حساب، بترتيب اختيارها. */
 enum class SiteChoice { GITHUB, GITLAB, BITBUCKET, CODEBERG, SELF_GITLAB, SELF_GITEA }
 
@@ -303,7 +296,7 @@ private fun GitHubTokenForm(vm: AppViewModel, state: SignInState, onUseGitHub: (
         Button(onClick = submit, enabled = token.isNotBlank() && !checking, modifier = Modifier.testTag("addToken")) {
             if (checking) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text(stringResource(R.string.sign_in))
         }
-        TextButton(onClick = { vm.openUrl(if (vm.endpoints.isReal) NEW_TOKEN_URL else site.tokenPage) }) { Text(stringResource(R.string.create_token)) }
+        TextButton(onClick = { vm.openUrl(site.tokenPage) }) { Text(stringResource(R.string.create_token)) }
     }
     Text(stringResource(R.string.token_permissions_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     if (onUseGitHub != null) TextButton(onClick = onUseGitHub) { Text(stringResource(R.string.sign_in_with_github)) }

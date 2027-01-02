@@ -116,6 +116,15 @@ class ModelTest {
         assertTrue("an empty custom filter shows everything", m(FileFilterMode.CUSTOM, "  ", "a.bin"))
     }
 
+    /** المجلد يظهر في القائمة المصفّاة إن كان فيه أو تحته ملف مطابق (P5.12). */
+    @Test
+    fun aFolderShowsUnderAFilterOnlyWithAMatchInside() {
+        val files = listOf("README.md", "docs/ar/guide.md", "docs/img/a.png", "src/App.kt")
+        assertNull(FileFilters.foldersWithMatches(FileFilterMode.ALL, "", files))
+        assertEquals(setOf("docs", "docs/ar"), FileFilters.foldersWithMatches(FileFilterMode.MARKDOWN, "", files))
+        assertEquals(setOf("docs", "docs/img", "src"), FileFilters.foldersWithMatches(FileFilterMode.CUSTOM, "png, kt", files))
+    }
+
     @Test
     fun changedFilesAsATreeWithTotalsAndCollapsing() {
         fun f(p: String, a: Int?, r: Int?) = FileChange(ChangeKind.MODIFIED, p, p, a, r)

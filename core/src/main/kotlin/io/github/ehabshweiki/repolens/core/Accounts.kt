@@ -101,20 +101,26 @@ data class HostAccount(
 data class HostSite(val kind: WebHostKind, val webBase: String, val apiBase: String, val name: String) {
     val host: String get() = runCatching { URI(webBase).host }.getOrNull()?.lowercase(Locale.ROOT).orEmpty()
 
-    /** صفحة الموقع التي يُنشأ فيها الرمز. */
+    /**
+     * صفحة الموقع التي يُنشأ فيها الرمز. على github.com رمز دقيق الصلاحيات معبّأ بما يحتاجه التطبيق
+     * ([GITHUB_NEW_TOKEN])، في التطبيقين (P5.12).
+     */
     val tokenPage: String
         get() = when (kind) {
-            WebHostKind.GITHUB -> "$webBase/settings/tokens"
+            WebHostKind.GITHUB -> if (host == "github.com") GITHUB_NEW_TOKEN else "$webBase/settings/tokens"
             WebHostKind.GITLAB -> "$webBase/-/user_settings/personal_access_tokens"
             WebHostKind.BITBUCKET -> "https://id.atlassian.com/manage-profile/security/api-tokens"
             WebHostKind.GITEA -> "$webBase/user/settings/applications"
             WebHostKind.OTHER -> webBase
         }
 
-    /** الصلاحيات التي يحتاجها التطبيق من الرمز، كما يسمّيها الموقع: قراءة الحساب والمستودعات وحدها. */
+    /**
+     * الصلاحيات التي يحتاجها التطبيق من الرمز، كما يسمّيها الموقع. على GitHub ما يحتاجه للتعليق وإضافة الملفات
+     * والملاحظات عبره والـ gist (docs/github-token.md)؛ وعلى غيره قراءة الحساب والمستودعات وحدها.
+     */
     val scopes: String
         get() = when (kind) {
-            WebHostKind.GITHUB -> "repo"
+            WebHostKind.GITHUB -> "Contents, Pull requests, Issues, Gists: Read and write (classic: repo, gist)"
             WebHostKind.GITLAB -> "read_user, read_api, read_repository"
             WebHostKind.BITBUCKET -> "read:user:bitbucket, read:workspace:bitbucket, read:repository:bitbucket"
             WebHostKind.GITEA -> "read:user, read:repository"
@@ -125,6 +131,15 @@ data class HostSite(val kind: WebHostKind, val webBase: String, val apiBase: Str
     val needsEmail: Boolean get() = kind == WebHostKind.BITBUCKET
 
     companion object {
+        /**
+         * صفحة إنشاء رمز GitHub دقيق الصلاحيات، معبّأة بالاسم وبما يحتاجه التطبيق: Contents للكتابة لإضافة الملفات
+         * (P4.55)، والتعليق، والملاحظات عبر GitHub والـ gist (P4.52، P4.56). كانت في أندرويد وحده حتى P5.12.
+         */
+        const val GITHUB_NEW_TOKEN =
+            "https://github.com/settings/personal-access-tokens/new?name=RepoLens+RTL" +
+                "&description=Read+private+repositories%2C+add+files%2C+comment+and+sync+notes+from+RepoLens+RTL" +
+                "&contents=write&pull_requests=write&issues=write&gists=write"
+
         val GITLAB = HostSite(WebHostKind.GITLAB, "https://gitlab.com", "https://gitlab.com/api/v4", "GitLab")
         val BITBUCKET = HostSite(WebHostKind.BITBUCKET, "https://bitbucket.org", "https://api.bitbucket.org/2.0", "Bitbucket")
         val CODEBERG = HostSite(WebHostKind.GITEA, "https://codeberg.org", "https://codeberg.org/api/v1", "Codeberg")

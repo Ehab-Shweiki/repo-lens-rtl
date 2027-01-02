@@ -15,7 +15,7 @@
 | --- | --- | --- |
 | Right after adding files (*Add local files…*, or *Save to a repository…* for an opened file) | the dialog opens by itself, with *On this device only* first | the same |
 | Later, for the local files of a repository | the folder's ⋮ -> *Send local files to GitHub…* | the cloud button beside *Add local files…* |
-| One local file | its ⋮ -> *Send to GitHub…* | right-click on it -> *Send to GitHub…* |
+| One local file | its ⋮ -> *Send to GitHub…* | right-click on it, or above it when it is open -> *Send to GitHub…* |
 
 The dialog appears only for a repository on GitHub that has a GitHub account. Other repositories keep their
 local files on the device, as before.

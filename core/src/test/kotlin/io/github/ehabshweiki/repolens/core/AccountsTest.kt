@@ -35,6 +35,19 @@ class AccountsTest {
         assertNull(HostSite.selfHosted(WebHostKind.GITLAB, " "))
     }
 
+    /** رمز GitHub في التطبيقين (P5.12): صفحة الرمز الدقيق معبّأة بما يحتاجه التطبيق، والصلاحيات كلها مذكورة. */
+    @Test
+    fun aGitHubTokenPageAsksForWhatTheAppNeeds() {
+        val gh = HostSite.gitHub()
+        assertEquals(HostSite.GITHUB_NEW_TOKEN, gh.tokenPage)
+        for (p in listOf("contents=write", "pull_requests=write", "issues=write", "gists=write")) assertTrue(p, p in gh.tokenPage)
+        for (p in listOf("Contents", "Pull requests", "Issues", "Gists", "repo", "gist")) assertTrue(p, p in gh.scopes)
+        // خادم اختبار أو GitHub آخر: صفحة الرموز فيه، لا صفحة github.com
+        val fake = HostSite.gitHub(GitHubEndpoints(apiBase = "http://127.0.0.1:9/api", gitHost = "127.0.0.1", loginBase = "http://127.0.0.1:9"))
+        assertEquals("http://127.0.0.1:9/settings/tokens", fake.tokenPage)
+        assertEquals("https://gitlab.com/-/user_settings/personal_access_tokens", HostSite.GITLAB.tokenPage)
+    }
+
     @Test
     fun anAccountServesOnlyItsOwnServerOverHttps() {
         assertTrue(lab.serves("https://gitlab.com/me/notes.git"))

@@ -50,6 +50,10 @@ import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.FilterList
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Inventory2
@@ -60,12 +64,14 @@ import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.AddComment
 import androidx.compose.material.icons.outlined.NewReleases
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -116,6 +122,8 @@ import io.github.ehabshweiki.repolens.core.FileKinds
 import io.github.ehabshweiki.repolens.core.EntryKind
 import io.github.ehabshweiki.repolens.core.CommentMarks
 import io.github.ehabshweiki.repolens.core.LocalFiles
+import io.github.ehabshweiki.repolens.core.FileFilterMode
+import io.github.ehabshweiki.repolens.core.HistoryCounts
 import io.github.ehabshweiki.repolens.core.Location
 import io.github.ehabshweiki.repolens.core.SentIndex
 import io.github.ehabshweiki.repolens.core.NoteSelection
@@ -523,7 +531,7 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 AccountButton(model) { accountOpen = true }
             }
             model.details?.let { DetailsDialog(it, model::closeDetails) }
-            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }, notes = { NotesSyncSettings(model) }) { settingsOpen = false }
+            if (settingsOpen) SettingsDialog(model.state.settings, model::updateSettings, onShortcuts = { settingsOpen = false; helpOpen = true }, notes = { NotesSyncSettings(model, onAccounts = { settingsOpen = false; accountOpen = true }) }) { settingsOpen = false }
             if (helpOpen) ShortcutsDialog { helpOpen = false }
             if (accountOpen) AccountDialog(model) { accountOpen = false }
             // مستودع يحتاج حساباً (خاص، أو تعليقات بلا حساب GitHub): يُختار له من الحسابات التي على خادمه
@@ -531,6 +539,16 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                 RepoAccountDialog(model, entry, onAddAccount = { accountOpen = true }) { model.accountFor = null }
             }
             model.shareFor?.let { id -> model.state.repo(id) }?.let { entry -> ShareRepoDialog(model, entry) { model.shareFor = null } }
+            model.removeFor?.let { id -> model.state.repo(id) }?.let { entry -> RemoveRepoDialog(model, entry) { model.removeFor = null } }
+            model.deleteLocalFor?.let { path ->
+                AppAlertDialog(
+                    onDismissRequest = { model.deleteLocalFor = null },
+                    title = { Text(tr("حذف الملف المحلي", "Delete local file")) },
+                    text = { Text(tr("يُحذف «${path.substringAfterLast('/')}» من هذا الجهاز. ليس في git، فلا يعود بتحديث.", "“${path.substringAfterLast('/')}” will be deleted from this device. It isn't in git, so an update won't bring it back.")) },
+                    confirmButton = { TextButton(onClick = { model.deleteLocalFor = null; model.deleteLocal(path) }) { Text(tr("حذف", "Delete"), color = MaterialTheme.colorScheme.error) } },
+                    dismissButton = { TextButton(onClick = { model.deleteLocalFor = null }) { Text(tr("إلغاء", "Cancel")) } },
+                )
+            }
             // إرسال ملفات محلية إلى المستودع على GitHub (P4.55)
             model.uploadAsk?.let { UploadDialog(model, it) }
             if (exportOpen) ExportDialog(model, viewer) { exportOpen = false }
@@ -600,6 +618,10 @@ fun DesktopApp(model: DesktopModel, viewer: ChromiumViewer) {
                             viewer.ui.tappedNotes = emptyList()
                             viewer.ui.tappedComments = emptyList()
                             allNotesOpen = true
+                        },
+                        onNotesSync = {
+                            showNotesSettingsTab()
+                            settingsOpen = true
                         },
                         commentMode = viewer.ui.commentMode,
                         onComment = ::toggleComment,
@@ -748,6 +770,8 @@ private fun Sidebar(model: DesktopModel, focus: AppFocus, onOpenAccount: () -> U
                 IconButton(onClick = { scope.launch { model.commits.openLog(if (model.treeMode) "" else model.dir) } }) {
                     Icon(Icons.Filled.History, if (model.dir.isEmpty() || model.treeMode) tr("سجلّ المستودع", "Repository history") else tr("سجلّ هذا المجلد", "Folder history"))
                 }
+                // تصفية الملفات في القائمة والشجرة والبحث، كأندرويد (P5.12)
+                FileFilterButton(model)
                 IconButton(onClick = { model.setTreeMode(!model.treeMode) }) {
                     Icon(if (model.treeMode) Icons.AutoMirrored.Filled.List else Icons.Filled.AccountTree, if (model.treeMode) tr("قائمة المجلد (Ctrl+Shift+E)", "Folder list (Ctrl+Shift+E)") else tr("شجرة الملفات (Ctrl+Shift+E)", "File tree (Ctrl+Shift+E)"))
                 }
@@ -860,6 +884,7 @@ private fun ViewerBar(
     selection: NoteSelection?,
     onNote: () -> Unit,
     onAllNotes: () -> Unit,
+    onNotesSync: () -> Unit,
     commentMode: Boolean,
     onComment: () -> Unit,
     shownDir: String?,
@@ -950,6 +975,13 @@ private fun ViewerBar(
             TextButton(onClick = model::startCompare) { Text(tr("مقارنة مع ملف آخر…", "Compare with another file…"), maxLines = 1, softWrap = false) }
             // نسخ الملف المحلي ومقارنتها، بلا commit (P4.50)
             LocalVersionsMenu(model, loc)
+            // الملف المحلي نفسه (لا نسخة سابقة منه): إلى المستودع على GitHub (P4.55)، أو يُحذف، كأندرويد (P5.12)
+            if (LocalFiles.versionOf(loc.rev) == null) {
+                if (model.canUpload(loc.repoId)) {
+                    TextButton(onClick = { model.askUpload(loc.repoId, listOf(loc.path)) }) { Text(tr("إرسال إلى GitHub…", "Send to GitHub…"), maxLines = 1, softWrap = false) }
+                }
+                TextButton(onClick = { model.deleteLocalFor = loc.path }) { Text(tr("حذف…", "Delete…"), maxLines = 1, softWrap = false) }
+            }
         } else if (!(loc is Location.Diff && loc.localNew)) {
             TextButton(onClick = { compareOpen = true }) { Text(tr("مقارنة مع…", "Compare with…"), maxLines = 1, softWrap = false) }
         }
@@ -976,12 +1008,16 @@ private fun ViewerBar(
                 Spacer(Modifier.width(4.dp))
                 Text(noteButtonLabel(selection), maxLines = 1, softWrap = false)
             }
-            NotesMenu(model, onAllNotes)
+            NotesMenu(model, onAllNotes, onNotesSync)
         }
         IconButton(onClick = onExport, enabled = model.canExport) { Icon(Icons.Filled.SaveAlt, tr("تصدير صفحة HTML… (Ctrl+S)", "Export HTML page… (Ctrl+S)")) }
         // الملف بنسخته وسطوره، أو المقارنة على ملفها، على موقع المستودع وباسمه (P4.28، P4.33)
         model.github.siteHere()?.takeIf { !opened }?.let { site ->
             IconButton(onClick = { model.github.pageHere()?.let(model::browse) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, tr("فتح على ${site.name} (Ctrl+Shift+G)", "Open on ${site.name} (Ctrl+Shift+G)")) }
+        }
+        // رابط الملف بنسخته، يُنسخ ليُرسل (P5.12، كـ «مشاركة الرابط» في أندرويد)
+        model.github.fileLinkHere()?.let { url ->
+            IconButton(onClick = { copy(url); model.message = tr("نُسخ رابط الملف.", "File link copied.") }) { Icon(Icons.Filled.Link, tr("نسخ رابط الملف", "Copy file link")) }
         }
     }
     val actionRow: @Composable (Modifier) -> Unit = { modifier ->
@@ -1006,6 +1042,43 @@ private fun ViewerBar(
         }
     }
     HorizontalDivider()
+}
+
+/**
+ * تصفية الملفات المعروضة (P5.12، كأندرويد): كلها، أو Markdown وحدها، أو أنواع تُكتب. تنطبق على قائمة المجلد
+ * والشجرة والبحث بالاسم وفي النص، وعلى قوائم التغييرات كما كانت. الزر ملوّن حين تعمل تصفية.
+ */
+@Composable
+private fun FileFilterButton(model: DesktopModel) {
+    val s = model.state.settings
+    var open by remember { mutableStateOf(false) }
+    val on = s.fileFilter != FileFilterMode.ALL
+    Box {
+        IconButton(onClick = { open = true }) {
+            Icon(Icons.Filled.FilterList, tr("تصفية الملفات", "Filter files"), tint = if (on) MaterialTheme.colorScheme.primary else LocalContentColor.current)
+        }
+        AppDropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for ((mode, label) in FILTER_CHOICES) {
+                DropdownMenuItem(
+                    text = { Text(label) },
+                    leadingIcon = { if (s.fileFilter == mode) Icon(Icons.Filled.Check, null) },
+                    // الأنواع المختارة تُكتب في الحقل تحت القائمة، فلا تُغلق
+                    onClick = { if (mode != FileFilterMode.CUSTOM) open = false; model.updateSettings { it.copy(fileFilter = mode) } },
+                )
+            }
+            if (s.fileFilter == FileFilterMode.CUSTOM) {
+                OutlinedTextField(
+                    value = s.customFilter,
+                    onValueChange = { t -> model.updateSettings { it.copy(customFilter = t) } },
+                    singleLine = true,
+                    placeholder = { Text("md, txt, *.json") },
+                    label = { Text(tr("الأنواع المعروضة", "Shown types")) },
+                    textStyle = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp).widthIn(max = 260.dp),
+                )
+            }
+        }
+    }
 }
 
 /** أقل عرض للعارض تتّسع فيه أفعال شريطه في صف واحد مع اسم الملف. */
@@ -1044,14 +1117,67 @@ private fun Banners(model: DesktopModel) {
 }
 
 /**
- * سجلّ الملف المعروض: نقرة على commit تقارن نسخته بالحالية (أول السجلّ، مظلَّلة)، ونقرة على الحالية تعرض ما
- * غيّره commitها (P4.39)؛ ومن قائمته مقارنة هذا الملف مع commit آخر، وما غيّره، وعرض نسخته، ووصف المقارنة.
+ * سجلّ الملف المعروض: نقرة على commit تقارن نسخته بالمرجع، وهو الحالية (أول السجلّ، مظلَّلة) ما لم يُختر غيره،
+ * ونقرة على المرجع تعرض ما غيّره commitه (P4.39). تحت كلٍّ أعداد سطور الملف فيه وحده، والتراكمية حتى المرجع،
+ * ورقمه على الفرع، وما يظهر منها يُختار من ⋮؛ ومن قائمته ما غيّره الـ commit كله وشجرته، كأندرويد (P5.12).
  */
 @Composable
 private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
     val scope = rememberCoroutineScope()
+    val s = model.state.settings
+    val entry = model.selected
+    var options by remember { mutableStateOf(false) }
+    val refIndex = model.historyRefIndex()
+    val ownOn = s.showLineCounts && s.historyCounts != HistoryCounts.CUMULATIVE
+    val cumulativeOn = s.showLineCounts && s.historyCounts != HistoryCounts.COMMIT
+    val history = model.history
+    val numbers by produceState(emptyMap<String, Int>(), entry?.id, entry?.branch, entry?.lastFetchedAt, s.showCommitNumbers) {
+        value = if (entry == null || !s.showCommitNumbers) emptyMap() else model.commitNumbers(entry.id)
+    }
     Column(modifier) {
-        Text(tr("سجلّ الملف", "File history"), Modifier.padding(start = 16.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(tr("سجلّ الملف", "File history"), style = MaterialTheme.typography.titleSmall)
+                if (history.isNotEmpty()) Text("${history.size} commit", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Box {
+                IconButton(onClick = { options = true }) { Icon(Icons.Filled.MoreVert, tr("خيارات السجلّ", "History options")) }
+                AppDropdownMenu(expanded = options, onDismissRequest = { options = false }) {
+                    for ((mode, label) in HISTORY_COUNT_CHOICES) {
+                        DropdownMenuItem(
+                            text = { Text(label) },
+                            leadingIcon = { if (s.historyCounts == mode) Icon(Icons.Filled.Check, null) },
+                            onClick = { options = false; model.updateSettings { it.copy(historyCounts = mode) } },
+                        )
+                    }
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text(tr("السطور المضافة والمحذوفة", "Added and removed lines")) },
+                        leadingIcon = { if (s.showLineCounts) Icon(Icons.Filled.Check, null) },
+                        onClick = { options = false; model.updateSettings { it.copy(showLineCounts = !it.showLineCounts) } },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(tr("أرقام الـ commits على الفرع", "Commit numbers on the branch")) },
+                        leadingIcon = { if (s.showCommitNumbers) Icon(Icons.Filled.Check, null) },
+                        onClick = { options = false; model.updateSettings { it.copy(showCommitNumbers = !it.showCommitNumbers) } },
+                    )
+                    if (model.historyReference != null) {
+                        DropdownMenuItem(text = { Text(tr("إعادة المرجع إلى الحالية", "Reset reference to current")) }, onClick = { options = false; model.useHistoryReference(null) })
+                    }
+                    val path = model.shownPath
+                    if (entry != null && path != null) {
+                        model.github.pageAt(entry, Location.History(entry.id, path))?.let { url ->
+                            HorizontalDivider()
+                            DropdownMenuItem(
+                                text = { Text(tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.OpenInNew, null) },
+                                onClick = { options = false; model.browse(url) },
+                            )
+                        }
+                    }
+                }
+            }
+        }
         model.historyPick?.let { first ->
             Row(
                 Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.tertiaryContainer).padding(start = 12.dp, end = 4.dp),
@@ -1066,54 +1192,65 @@ private fun HistoryPane(model: DesktopModel, modifier: Modifier) {
                 TextButton(onClick = model::cancelHistoryPick) { Text(tr("إلغاء", "Cancel")) }
             }
         }
-        if (model.history.isEmpty()) {
+        if (history.isEmpty()) {
             Text(tr("لا سجلّ لهذا الملف في هذه النسخة.", "No history for this file in this version."), Modifier.padding(16.dp), style = MaterialTheme.typography.bodySmall)
         }
         LazyColumn(Modifier.fillMaxSize()) {
-            itemsIndexed(model.history, key = { _, fc -> fc.commit.id + fc.path }) { i, fc ->
+            itemsIndexed(history, key = { _, fc -> fc.commit.id + fc.path }) { i, fc ->
+                val own by produceState<Pair<Int, Int>?>(null, fc.commit.id, fc.path, ownOn) {
+                    value = if (ownOn) withContext(Dispatchers.IO) { model.historyOwnCounts(fc) } else null
+                }
+                val cumulative by produceState<Pair<Int, Int>?>(null, fc.commit.id, fc.path, cumulativeOn, refIndex) {
+                    value = if (cumulativeOn) withContext(Dispatchers.IO) { model.historyCumulativeCounts(i) } else null
+                }
+                val parent = fc.commit.parents.firstOrNull()
                 ContextMenuArea(items = {
                     buildList {
                         add(ContextMenuItem(tr("مقارنة هذا الملف مع commit آخر…", "Compare this file with another commit…")) { model.startHistoryPick(fc) })
+                        add(ContextMenuItem(tr("اجعله المرجع", "Use as reference")) { model.useHistoryReference(fc) })
                         add(ContextMenuItem(tr("مقارنة مع السابقة", "Compare with previous")) { model.historyChanges(fc) })
                         add(ContextMenuItem(tr("عرض هذه النسخة", "Show this version")) { model.historyVersion(fc) })
                         if (i > 0) add(ContextMenuItem(tr("مقارنة مع الحالية", "Compare with current")) { model.historyWithCurrent(fc) })
+                        // الـ commit كله: ما غيّره من ملفات، وشجرته كاملة، في الشريط الجانبي (P5.12)
+                        add(ContextMenuItem(tr("ما غيّره هذا الـ commit", "Changes in this commit")) { scope.launch { model.commits.openChanges(parent, fc.commit.id, fc.commit.shortMessage) } })
+                        add(ContextMenuItem(tr("تصفّح شجرة الـ commit", "Browse commit tree")) {
+                            scope.launch {
+                                model.commits.openChanges(parent, fc.commit.id, fc.commit.shortMessage)
+                                model.commits.showWhole(true)
+                            }
+                        })
                         add(ContextMenuItem(tr("وصف المقارنة", "Describe comparison")) { scope.launch { model.describeHistory(fc) } })
                         add(ContextMenuItem(tr("نسخ معرّف الـ commit", "Copy commit ID")) { copy(fc.commit.id) })
-                        model.selected?.let { entry ->
-                            model.github.pageAt(entry, Location.Changes(entry.id, null, fc.commit.id))?.let { url ->
-                                add(ContextMenuItem(tr("فتح على ${model.github.site(entry)?.name}", "Open on ${model.github.site(entry)?.name}")) { model.browse(url) })
+                        entry?.let { e ->
+                            model.github.pageAt(e, Location.Changes(e.id, null, fc.commit.id))?.let { url ->
+                                add(ContextMenuItem(tr("فتح على ${model.github.site(e)?.name}", "Open on ${model.github.site(e)?.name}")) { model.browse(url) })
                             }
                         }
                     }
                 }) {
-                // الحالية مظلَّلة وهي مرجع المقارنة؛ والمختار أولاً في «مع commit آخر» بلون آخر
-                val shade = when {
-                    model.historyPick?.commit?.id == fc.commit.id -> MaterialTheme.colorScheme.secondaryContainer
-                    i == 0 -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                    else -> androidx.compose.ui.graphics.Color.Transparent
-                }
-                Column(Modifier.fillMaxWidth().background(shade).clickable { model.historyTap(fc) }.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                    Text(
-                        fc.commit.shortMessage,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.bodyMedium.copy(textDirection = directionOf(fc.commit.shortMessage)),
-                    )
-                    if (i == 0) Text(tr("الحالية", "Current"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
-                    Text(
-                        "${fc.commit.authorName} · ${formatTime(fc.commit.time)} · ${fc.commit.shortId}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    val older = model.history.getOrNull(i + 1)
-                    if (older != null && older.path != fc.path) {
-                        Text(tr("كان اسمه ${older.path}", "Renamed from ${older.path}"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                    Column {
+                        // المرجع مظلَّل: «الحالية» أول السجلّ، أو ما اختير مرجعاً؛ والمختار أولاً في «مع commit آخر» بلون آخر
+                        CommitLine(
+                            fc.commit,
+                            number = numbers[fc.commit.id],
+                            own = own,
+                            cumulative = cumulative,
+                            tag = when {
+                                i != refIndex -> null
+                                model.historyReference == null -> tr("الحالية", "Current")
+                                else -> tr("المرجع", "Reference")
+                            },
+                            picked = model.historyPick?.commit?.id == fc.commit.id,
+                        ) { model.historyTap(fc) }
+                        val older = history.getOrNull(i + 1)
+                        if (older != null && older.path != fc.path) {
+                            Text(tr("كان اسمه ${older.path}", "Renamed from ${older.path}"), Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                        }
+                        Row(Modifier.padding(horizontal = 8.dp)) {
+                            TextButton(onClick = { model.historyChanges(fc) }) { Text(tr("مقارنة مع السابقة", "Compare with previous")) }
+                            TextButton(onClick = { model.historyVersion(fc) }) { Text(tr("عرض", "View")) }
+                        }
                     }
-                    Row {
-                        TextButton(onClick = { model.historyChanges(fc) }) { Text(tr("مقارنة مع السابقة", "Compare with previous")) }
-                        TextButton(onClick = { model.historyVersion(fc) }) { Text(tr("عرض", "View")) }
-                    }
-                }
                 }
                 HorizontalDivider()
             }

@@ -417,6 +417,18 @@ object FileFilters {
         }
     }
 
+    /**
+     * المجلدات التي فيها (أو تحتها) ملف يطابق التصفية، من مسارات الملفات كلها: مجلد بلا مطابق لا يظهر في قائمة
+     * المجلد. null حين لا تصفية. مشترك بين قائمة المجلد في أندرويد وسطح المكتب (P5.12).
+     */
+    fun foldersWithMatches(mode: FileFilterMode, custom: String, files: List<String>): Set<String>? {
+        if (mode == FileFilterMode.ALL) return null
+        return files.filter { matches(mode, custom, it) }.flatMapTo(HashSet()) { f ->
+            val parts = f.split('/')
+            (1 until parts.size).map { parts.take(it).joinToString("/") }
+        }
+    }
+
     private fun globToRegex(glob: String): Regex =
         Regex(glob.map { c -> when (c) { '*' -> ".*"; '?' -> "."; else -> Regex.escape(c.toString()) } }.joinToString(""))
 }

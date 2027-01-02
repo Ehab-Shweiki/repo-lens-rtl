@@ -251,7 +251,7 @@
     <string name="show_token">إظهار الرمز</string>
     <string name="hide_token">إخفاء الرمز</string>
     <string name="create_token">إنشاء رمز</string>
-    <string name="token_permissions_hint">الصلاحيات: Contents (قراءة) للمستودعات الخاصة. للتعليق أضف Pull requests و Issues (قراءة وكتابة). يُحفظ الرمز مشفَّراً على هذا الجهاز، ولا يُرسَل إلا إلى GitHub.</string>
+    <string name="token_permissions_hint">الصلاحيات: Contents (قراءة) تكفي لقراءة المستودعات الخاصة. للتعليق أضف Pull requests و Issues، ولإضافة الملفات Contents (قراءة وكتابة)، وللملاحظات عبر GitHub وإرسال الملفات إلى gist أضف Gists (كلها قراءة وكتابة). يُحفظ الرمز مشفَّراً على هذا الجهاز، ولا يُرسَل إلا إلى GitHub.</string>
     <string name="signed_in_as">سُجّل الدخول باسم %1$s</string>
     <string name="sign_in_again">تعذّرت قراءة الرمز المحفوظ لحساب على هذا الجهاز. أدخل رمزه من جديد.</string>
     <string name="sign_in_with_github">الدخول بحساب GitHub</string>

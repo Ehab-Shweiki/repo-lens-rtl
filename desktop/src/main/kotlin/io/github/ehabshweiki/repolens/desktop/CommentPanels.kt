@@ -102,15 +102,16 @@ private fun Badge(text: String, color: Color) {
     )
 }
 
-/** نص مقتبس باتجاهه هو. [mono] لنص مقترح يُستبدل بالسطور كما هو. */
+/**
+ * نص مقتبس باتجاهه هو. [mono] لنص مقترح يُستبدل بالسطور كما هو. مقصوص: النقر عليه يعرضه كله، كاقتباس
+ * الملاحظة وكما في أندرويد (P4.53، P5.12).
+ */
 @Composable
 private fun CQuote(text: String, maxLines: Int, mono: Boolean = false) {
-    Text(
+    FoldText(
         text,
         maxLines = maxLines,
-        overflow = TextOverflow.Ellipsis,
-        style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(text)),
-        fontFamily = if (mono) FontFamily.Monospace else null,
+        style = MaterialTheme.typography.bodySmall.copy(textDirection = directionOf(text), fontFamily = if (mono) FontFamily.Monospace else null),
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .fillMaxWidth()

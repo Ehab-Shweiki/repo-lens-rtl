@@ -106,7 +106,12 @@ fun FileTreePane(model: DesktopModel, modifier: Modifier) {
                             ContextMenuItem(if (r.open) tr("طيّ", "Collapse") else tr("فتح", "Expand")) { model.toggleFolder(r.path) },
                             ContextMenuItem(tr("نسخ المسار", "Copy path")) { model.copyPath(model.selectedId, r.path) },
                         )
-                        is TreeFile -> fileMenu(model, r.path, isDir = false, local = r.local) { model.openTreeFile(r) }
+                        is TreeFile -> fileMenu(model, r.path, isDir = false, local = r.local) { model.openTreeFile(r) } +
+                            // الملف المحلي في الشجرة كما في قائمة المجلد (P5.12): إلى GitHub، أو يُحذف بعد سؤال
+                            (if (!r.local) emptyList() else listOfNotNull(
+                                model.selectedId?.takeIf(model::canUpload)?.let { id -> ContextMenuItem(tr("إرسال إلى GitHub…", "Send to GitHub…")) { model.askUpload(id, listOf(r.path)) } },
+                                ContextMenuItem(tr("حذف الملف المحلي…", "Delete local file…")) { model.deleteLocalFor = r.path },
+                            ))
                     }
                 }) {
                 Row(

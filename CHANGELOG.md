@@ -6,6 +6,15 @@ in progress are grouped by [step](docs/roadmap/README.md).
 
 ## [Unreleased]
 
+### P5.12 What the phone gained, on the Windows app too
+
+- **Windows:** links in a document follow the version shown and keep their lines; the file filter; deleting
+  a repository asks first; a folder updates its own repositories; the file history's options, line counts,
+  commit numbers and a reference chosen from the list; *Send to GitHub…*, *Delete…* and *Copy file link*
+  above an open file; *Notes on GitHub…* in the notes menu; a comment's cut quote opens whole.
+- **Both:** *Create a token* opens GitHub's fine-grained page with every permission the app uses.
+- **Android:** fixed a link inside an older version of a local file, which said the file was not found.
+
 ### P5.11 The Windows app starts again
 
 - **Fixed: the Windows app of 0.3.5 did not start** (*Failed to launch JVM*). The installer's trimmed Java

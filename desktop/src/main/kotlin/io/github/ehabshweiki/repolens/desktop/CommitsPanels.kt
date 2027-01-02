@@ -201,7 +201,7 @@ fun LogPane(model: DesktopModel, modifier: Modifier) {
     }
 }
 
-private val HISTORY_COUNT_CHOICES get() = listOf(
+internal val HISTORY_COUNT_CHOICES get() = listOf(
     HistoryCounts.BOTH to tr("أعداد كل commit والتراكمية", "Per-commit and cumulative counts"),
     HistoryCounts.COMMIT to tr("أعداد كل commit وحده", "Per-commit counts only"),
     HistoryCounts.CUMULATIVE to tr("الأعداد التراكمية وحدها", "Cumulative counts only"),
@@ -395,7 +395,7 @@ fun CommitFilesPane(model: DesktopModel, modifier: Modifier) {
     }
 }
 
-private val FILTER_CHOICES get() = listOf(
+internal val FILTER_CHOICES get() = listOf(
     FileFilterMode.ALL to tr("كل الملفات", "All files"),
     FileFilterMode.MARKDOWN to tr("ملفات Markdown وحدها", "Markdown files only"),
     FileFilterMode.CUSTOM to tr("أنواع مختارة…", "Selected types…"),

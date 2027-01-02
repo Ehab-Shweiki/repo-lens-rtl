@@ -149,6 +149,8 @@ fun RepoListPane(model: DesktopModel, modifier: Modifier) {
                     ContextMenuArea(items = {
                         listOf(
                             androidx.compose.foundation.ContextMenuItem(if (open) tr("طيّ", "Collapse") else tr("فتح", "Expand")) { model.toggleRepoFolder(f.folder.id) },
+                            // مستودعات هذا المجلد وحدها (P5.12، كأندرويد)
+                            androidx.compose.foundation.ContextMenuItem(tr("تحديث مستودعات المجلد", "Update this folder's repositories")) { scope.launch { model.updateAll(f.folder.id) } },
                             androidx.compose.foundation.ContextMenuItem(tr("إعادة التسمية…", "Rename…")) { ask = NameAsk.Rename(f.folder) },
                             androidx.compose.foundation.ContextMenuItem(tr("إزالة المجلد (تبقى مستودعاته)…", "Remove folder (keeps its repositories)…")) { removing = f.folder },
                         )
@@ -339,10 +341,32 @@ private fun RepoRow(model: DesktopModel, r: RepoEntry, indent: Boolean, onBranch
             }
             if (selected) {
                 IconButton(onClick = { scope.launch { model.update() } }, enabled = model.progress == null) { Icon(Icons.Filled.Refresh, tr("تحديث (F5)", "Update (F5)")) }
-                IconButton(onClick = { model.remove(r.id) }) { Icon(Icons.Filled.Delete, tr("حذف المستودع", "Delete repository")) }
+                IconButton(onClick = { model.removeFor = r.id }) { Icon(Icons.Filled.Delete, tr("حذف المستودع…", "Delete repository…")) }
             }
         }
     }
+}
+
+/**
+ * تأكيد حذف المستودع (P5.12، كما في أندرويد): نسخته على الجهاز تُحذف وتبويباته تُغلق، ومعها تعليقاته التي لم
+ * تُرسل. كان الحذف في سطح المكتب بنقرة واحدة بلا سؤال.
+ */
+@Composable
+fun RemoveRepoDialog(model: DesktopModel, entry: RepoEntry, onClose: () -> Unit) {
+    val unsent = model.comments.all.count { it.repoId == entry.id && !it.isSent }
+    AppAlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(tr("حذف المستودع", "Delete repository")) },
+        text = {
+            val question = tr("حذف النسخة المحلية من ${entry.name}؟ ستُغلق التبويبات التي تعرضه.", "Delete the local copy of ${entry.name}? Tabs showing it will be closed.")
+            val also = tr("وستُحذف معه تعليقاته التي لم تُرسل ($unsent).", "Its comments that were not sent ($unsent) will be deleted too.")
+            Text(if (unsent > 0) "$question $also" else question)
+        },
+        confirmButton = {
+            TextButton(onClick = { onClose(); model.remove(entry.id) }) { Text(tr("حذف", "Delete"), color = MaterialTheme.colorScheme.error) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(tr("إلغاء", "Cancel")) } },
+    )
 }
 
 /** نافذة اسم: Enter يحفظ، والاسم الفارغ لا يُقبل. */

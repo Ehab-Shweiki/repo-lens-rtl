@@ -1393,3 +1393,21 @@ Windows, with 0.3.5 installed (it stops with *Failed to launch JVM*), and the MS
 | MT-660 | Install the new MSI over 0.3.5 and open RepoLens RTL from the Start menu | The window opens, with the repositories, notes and accounts that were there (the data stays in `%LOCALAPPDATA%\RepoLensRTL`); no *Failed to launch JVM* | not run |
 | MT-661 | With notes through GitHub turned on, change a note and sync (Settings -> Notes) | The gist is updated (its PATCH goes through `java.net.http`): no error, and the note reaches the other device | not run |
 | MT-662 | If the app still stops: read the window it shows | A window in Arabic and English with the error and the path of `startup-error.txt` in `%LOCALAPPDATA%\RepoLensRTL`, and no launcher message after it; that file is what to send | not run |
+
+## The desktop app: what the phone had alone (P5.12)
+
+Windows, the MSI of this commit or the next release, with a repository of several commits and folders, a GitHub account, and a local file ([report](reports/2027-01-02-p5.12.md)). MT-673 is on Android.
+
+| Id | Do | Expect | Last run |
+| --- | --- | --- | --- |
+| MT-663 | From a file's history open an older version, then click a link in it to another file of the repository; then a link to a file added later | The other file opens in the same older version; the later one shows *Not found in this version: path* and the view stays | not run |
+| MT-664 | Click a link that names lines (`file.md#L3-L5`); a link to a local file; open two `.md` files together from Explorer and click a link from one to the other | The file opens at line 3 with 3 - 5 marked; the local file opens; the other opened file opens, not a file of a repository | not run |
+| MT-665 | Files bar -> the filter button -> *Markdown*; look at the folders, the tree, a name search and a text search; then *Custom* with `kt` | Folders with no Markdown inside and other files are hidden everywhere, the button is tinted; with `kt` only folders with `.kt` files and those files show | not run |
+| MT-666 | The trash icon of a repository with a comment not sent; *Cancel*; again and *Delete*. The same from its right-click menu | A question names the repository and says its unsent comment will be deleted too; *Cancel* keeps it; *Delete* removes it | not run |
+| MT-667 | A folder's menu -> *Update this folder's repositories* | Only the repositories in that folder are updated, with the usual message | not run |
+| MT-668 | A file's history -> the options button: change the count, turn line counts and commit numbers off and on | The list follows each choice; each commit shows its own + and - and those since the current version | not run |
+| MT-669 | Right-click an older commit -> *Use as reference*; click a newer one; then *Reset reference to current*. Then *Changes in this commit* and *Browse commit tree* on a commit | The reference is marked and the counts are counted to it; the click compares the two; reset returns to the current; the commit's changes and its whole tree open | not run |
+| MT-670 | Open a local file of a repository with a GitHub account: *Send to GitHub…*; then *Delete…* -> *Cancel*, then *Delete* | The sending dialog opens for that file; the question says it is not in git; *Delete* removes it and closes its tabs | not run |
+| MT-671 | On a repository file, click *Copy file link* and paste it in a browser | *File link copied.*; the link opens the file at the version shown on GitHub | not run |
+| MT-672 | The notes menu -> *Notes on GitHub…*; with no GitHub account, then with one; write a note with sync off and on; turn off commit numbers | Settings opens on *Notes*; without an account *Accounts…* opens the accounts; the composer says *On this device only…* or *Synced, encrypted…*; the notes lose their numbers | not run |
+| MT-673 | Android and Windows: Accounts -> add GitHub -> with a token -> *Create a token*. On Android, a link inside an older version of a local file | GitHub's fine-grained token page, named RepoLens RTL, with Contents, Pull requests, Issues and Gists on *Read and write*; the link opens its file (in the branch, or the local file) | not run |

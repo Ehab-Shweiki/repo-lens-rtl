@@ -160,10 +160,7 @@ fun DirScreen(env: ScreenEnv, loc: Location.Dir) {
             val filtering = s.fileFilter != FileFilterMode.ALL
             val matches = { p: String -> FileFilters.matches(s.fileFilter, s.customFilter, p) }
             // مجلد بلا ملف يطابق التصفية لا يظهر: تُحسب المجلدات التي فيها مطابق من أسماء كل الملفات
-            val matchDirs: Set<String>? = if (!filtering) null else git.allFiles(rev).filter(matches).flatMapTo(HashSet()) { f ->
-                val parts = f.split('/')
-                (1 until parts.size).map { parts.take(it).joinToString("/") }
-            }
+            val matchDirs: Set<String>? = if (!filtering) null else FileFilters.foldersWithMatches(s.fileFilter, s.customFilter, git.allFiles(rev))
             val changes = if (loc.mark) git.changedFiles(loc.base, rev, withStats = true).filter { matches(it.path) } else emptyList()
             val byPath = changes.associateBy { it.path }
             val prefix = if (loc.path.isEmpty()) "" else loc.path + "/"

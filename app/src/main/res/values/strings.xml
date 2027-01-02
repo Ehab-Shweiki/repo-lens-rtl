@@ -251,7 +251,7 @@
     <string name="show_token">Show the token</string>
     <string name="hide_token">Hide the token</string>
     <string name="create_token">Create a token</string>
-    <string name="token_permissions_hint">Permissions: Contents (read) for private repositories. To comment, add Pull requests and Issues (read and write). The token is stored encrypted on this device and sent to GitHub only.</string>
+    <string name="token_permissions_hint">Permissions: Contents (read) is enough to read private repositories. To comment add Pull requests and Issues, to add files Contents (read and write), and for notes through GitHub and sending files to a gist add Gists (all read and write). The token is stored encrypted on this device and sent to GitHub only.</string>
     <string name="signed_in_as">Signed in as %1$s</string>
     <string name="sign_in_again">The saved token of an account could not be read on this device. Enter its token again.</string>
     <string name="sign_in_with_github">Sign in with GitHub</string>

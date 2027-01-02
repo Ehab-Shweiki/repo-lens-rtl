@@ -49,7 +49,7 @@ only, **`public_repo`** is enough for that.
 ## In the app
 
 Settings -> *Accounts* -> *Add account* -> *GitHub* -> *Use an access token instead*. *Create a token* opens GitHub's page with the name and the
-four permissions above already filled in: choose the repositories and the expiry
+four permissions above already filled in (on Android, and on Windows since P5.12): choose the repositories and the expiry
 (GitHub proposes 30 days), generate, copy. Then paste the token and tap *Sign in*. The app checks it, shows the account
 name, and keeps the token encrypted on the device. *Remove* deletes it. A token that
 expired or was revoked signs its account out the next time GitHub refuses it; its repositories stay

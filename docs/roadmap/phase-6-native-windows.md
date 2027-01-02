@@ -43,4 +43,4 @@ and checked on Windows in the `desktop` job of CI beside the Compose app.
 
 | Commit | Date | Step | What it delivered |
 | --- | --- | --- | --- |
-| this commit | 2027-01-02 | plan | the plan and [ADR-0018](../adr/0018-a-native-windows-app-in-rust-with-tauri.md), proposed; no code |
+| `ec92e9f` | 2027-01-02 | plan | the plan and [ADR-0018](../adr/0018-a-native-windows-app-in-rust-with-tauri.md), proposed; no code |

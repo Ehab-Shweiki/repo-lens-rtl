@@ -28,7 +28,8 @@ its address. What protects the notes is the key in the link (see [Privacy](#priv
 
 ## Sync between your devices
 
-1. Settings -> *Notes*. On Android, a file's ⋮ -> *Notes on GitHub…* opens the same tab. Choose the account
+1. Settings -> *Notes*. On Android, a file's ⋮ -> *Notes on GitHub…* opens the same tab; on Windows, the notes
+   menu above the file -> *Notes on GitHub…*. Choose the account
    if there is more than one.
 2. Enter a **sync passphrase** of at least 10 characters, and *Turn on sync*. The first device creates a
    secret gist named *RepoLens RTL: encrypted notes (do not edit)*.

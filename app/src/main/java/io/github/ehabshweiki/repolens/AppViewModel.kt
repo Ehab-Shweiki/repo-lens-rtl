@@ -19,6 +19,7 @@ import io.github.ehabshweiki.repolens.core.HostApis
 import io.github.ehabshweiki.repolens.core.HostAccount
 import io.github.ehabshweiki.repolens.core.LocalUpload
 import io.github.ehabshweiki.repolens.core.RepoUpload
+import io.github.ehabshweiki.repolens.core.RepoLinks
 import io.github.ehabshweiki.repolens.core.UploadException
 import io.github.ehabshweiki.repolens.core.UploadMode
 import io.github.ehabshweiki.repolens.core.UploadNames
@@ -563,50 +564,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 val tab = _state.value.workspace.tabs.firstOrNull { it.id == tabId } ?: return@launch
                 val current = tab.location
                 val repoId = current.repoId ?: return@launch
+                val link = RepoLinks.Link(
+                    path = target.getString("path"),
+                    ref = target.optString("ref").takeIf { it.isNotEmpty() },
+                    anchor = target.optString("anchor").takeIf { it.isNotEmpty() },
+                    line = target.optInt("line", -1).takeIf { it > 0 },
+                    lineEnd = target.optInt("lineEnd", -1).takeIf { it > 0 },
+                )
                 // ملف فُتح من خارج التطبيق: رابطه إلى ملف فُتح معه يُفتح، ولا مستودع وراءه (P4.51)
                 if (OpenedFiles.isOpened(repoId)) {
-                    val p = target.getString("path")
-                    val there = withContext(Dispatchers.IO) { repos.local(repoId)?.isFile(p) == true }
-                    if (there && _state.value.workspace.activeTab?.id == tabId) navigate(OpenedFiles.location(p), newTab = longPress)
+                    val found = withContext(Dispatchers.IO) { RepoLinks.resolveOpened(repos.local(repoId), link) }
+                    if (found != null && _state.value.workspace.activeTab?.id == tabId) navigate(found, newTab = longPress)
                     return@launch
                 }
                 val entry = repoEntry(repoId) ?: return@launch
-                val currentRev = when (current) {
-                    is Location.File -> current.rev
-                    // مقارنة جهتها الجديدة ملف محلي: روابطه تُقرأ من رأس الفرع كما في الملف المحلي نفسه
-                    is Location.Diff -> current.rev?.takeIf { !LocalFiles.isLocalRev(it) }
-                    is Location.Dir -> current.rev
-                    else -> null
-                }
-                val path = target.getString("path")
-                val ref = target.optString("ref").takeIf { it.isNotEmpty() }
+                // في النسخة المعروضة أو مرجع الرابط، أو ملف محلي على رأس الفرع (مشترك مع سطح المكتب، P5.12)
                 val target2 = withContext(Dispatchers.IO) {
-                    val repo = repos.get(repoId) ?: return@withContext null
-                    // رابط github.com/.../blob/<ref>/...: نستخدم ذلك المرجع إن وُجد محلياً
-                    val rev = when {
-                        ref == null -> currentRev
-                        ref == entry.branch -> null
-                        repo.resolveCommit(ref) != null -> ref
-                        else -> currentRev
-                    }
-                    val anchor = target.optString("anchor").takeIf { it.isNotEmpty() }
-                    val line = target.optInt("line", -1).takeIf { it > 0 }
-                    val lineEnd = target.optInt("lineEnd", -1).takeIf { it > 0 }
-                    when (repo.pathType(rev ?: entry.branch, path)) {
-                        PathType.DIR -> Location.Dir(repoId, path, rev)
-                        PathType.FILE -> Location.File(repoId, path, rev, anchor = anchor, line = line, lineEnd = lineEnd)
-                        // ليس في git: ملف محلي أُضيف باليد، على رأس الفرع وحده (لا نسخة قديمة له)
-                        PathType.NONE -> repos.local(repoId)?.takeIf { rev == null }?.let { local ->
-                            when {
-                                local.isFile(path) -> Location.File(repoId, path, anchor = anchor, line = line, lineEnd = lineEnd, local = true)
-                                local.isDir(path) -> Location.Dir(repoId, path)
-                                else -> null
-                            }
-                        }
-                    }
+                    repos.get(repoId)?.let { repo -> RepoLinks.resolve(repoId, entry.branch, repo, repos.local(repoId), current, link) }
                 }
                 if (target2 == null) {
-                    message(str(R.string.link_not_found, path))
+                    message(str(R.string.link_not_found, link.path))
                     return@launch
                 }
                 if (longPress) _linkMenu.value = LinkMenu(tabId, location = target2)

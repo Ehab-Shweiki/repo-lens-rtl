@@ -29,6 +29,8 @@ import io.github.ehabshweiki.repolens.core.FileCompare
 import io.github.ehabshweiki.repolens.core.FileHistory
 import io.github.ehabshweiki.repolens.core.FilesCompareInfo
 import io.github.ehabshweiki.repolens.core.FileKind
+import io.github.ehabshweiki.repolens.core.FileFilterMode
+import io.github.ehabshweiki.repolens.core.FileFilters
 import io.github.ehabshweiki.repolens.core.FileTree
 import io.github.ehabshweiki.repolens.core.GitErrorKind
 import io.github.ehabshweiki.repolens.core.GitHubApi
@@ -49,6 +51,7 @@ import io.github.ehabshweiki.repolens.core.LocalEntry
 import io.github.ehabshweiki.repolens.core.LocalFiles
 import io.github.ehabshweiki.repolens.core.LocalVersion
 import io.github.ehabshweiki.repolens.core.OpenedFiles
+import io.github.ehabshweiki.repolens.core.RepoLinks
 import io.github.ehabshweiki.repolens.core.OpenedFile
 import io.github.ehabshweiki.repolens.core.NoteFilter
 import io.github.ehabshweiki.repolens.core.Location
@@ -266,6 +269,15 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     var shareFor by mutableStateOf<String?>(null)
 
     /**
+     * المستودع الذي يُسأل عن حذفه الآن، أو null (P5.12): الحذف لا رجعة فيه (نسخته وملفاته المحلية وملاحظاته
+     * وتعليقاته)، فيُسأل عنه أولاً كما في أندرويد. [remove] نفسها لا تسأل.
+     */
+    var removeFor by mutableStateOf<String?>(null)
+
+    /** الملف المحلي (في المستودع المختار) الذي يُسأل عن حذفه الآن، من العارض أو الشجرة (P5.12)، أو null. */
+    var deleteLocalFor by mutableStateOf<String?>(null)
+
+    /**
      * طلب إلى موقع [account] برمزه: رمز رُفض قبل موعده يُجدَّد (دخول تطبيق GitHub) ويُعاد الطلب مرة. null إن لم
      * يكن له رمز. لا يُستدعى من خيط الواجهة. رمز رُفض نهائياً يُخرج هذا الحساب وحده، كما في أندرويد.
      */
@@ -406,6 +418,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         private set
     /** الـ commit الأول في «مقارنة هذا الملف مع commit آخر»، ينتظر نقرة على الآخر في السجلّ؛ null دون اختيار. */
     var historyPick by mutableStateOf<FileCommit?>(null)
+        private set
+    /**
+     * مرجع سجلّ الملف (P5.12، كأندرويد): نقرة على سطر تقارن نسخته به، والأعداد التراكمية حتى هو. null للنسخة
+     * الحالية (أول السجلّ).
+     */
+    var historyReference by mutableStateOf<FileCommit?>(null)
         private set
     var showHistory by mutableStateOf(false)
         private set
@@ -643,9 +661,10 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
      * «تحديث الكل» (P5.8): يجلب المستودعات واحداً بعد آخر، بتقدّم «N من M»، ويقف إن أُلغي. ما جاء لغير
      * المفتوح يبقى «جديداً» حتى يُفتح، كتحديث الخلفية؛ والمفتوح يُعاد رسمه. ثم رسالة واحدة بما حدث.
      */
-    suspend fun updateAll() {
+    /** يحدّث المستودعات كلها، أو مستودعات المجلد [folderId] وحدها (P5.12، كأندرويد). */
+    suspend fun updateAll(folderId: String? = null) {
         if (progress != null) return
-        val ids = state.repos.map { it.id }
+        val ids = state.repos.filter { folderId == null || it.folder == folderId }.map { it.id }
         if (ids.isEmpty()) return
         cancelRequested = false
         cancellable = true
@@ -918,13 +937,30 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         entries.firstOrNull { it.kind == EntryKind.FILE && it.name.equals("README.md", ignoreCase = true) }?.let { open(it.path) }
     }
 
+    /** هل يظهر الملف [path] بتصفية الملفات المختارة ([FileFilters])، كما في أندرويد (P5.12)؟ */
+    private fun shows(path: String): Boolean = state.settings.let { FileFilters.matches(it.fileFilter, it.customFilter, path) }
+
+    /** التصفية الحالية، مفتاحاً لما يُقرأ بها (الشجرة). */
+    private val filterKey: String get() = state.settings.let { "${it.fileFilter}:${it.customFilter}" }
+
     private fun load() {
         val entry = selected ?: return
         val repo = repoForId(entry.id)
+        val s = state.settings
+        // تصفية الملفات (P5.12): الملف يظهر إن طابق، والمجلد إن كان تحته مطابق، والوحدة الفرعية بلا تصفية وحدها
+        val filtering = s.fileFilter != FileFilterMode.ALL
+        val dirs = if (filtering && repo != null) FileFilters.foldersWithMatches(s.fileFilter, s.customFilter, runCatching { filesOf(entry, repo) }.getOrDefault(emptyList())) else null
         entries = repo?.listDir(entry.branch, dir).orEmpty()
+            .filter { e ->
+                when (e.kind) {
+                    EntryKind.DIR -> dirs == null || e.path in dirs
+                    EntryKind.SUBMODULE -> !filtering
+                    else -> !filtering || shows(e.path)
+                }
+            }
             .sortedWith(compareBy<TreeEntry> { it.kind != EntryKind.DIR }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         val inGit = entries.mapTo(HashSet()) { it.path }
-        localEntries = localFiles(entry.id)?.list(dir).orEmpty().filter { it.path !in inGit }
+        localEntries = localFiles(entry.id)?.list(dir).orEmpty().filter { it.path !in inGit && (it.isDir || !filtering || shows(it.path)) }
             .sortedWith(compareBy<LocalEntry> { !it.isDir }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.name })
         if (repo == null) message = tr("نسخة المستودع غير موجودة على هذا الجهاز.", "The repository's copy is not on this device.")
         if (treeMode) loadTree()
@@ -942,9 +978,9 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         val entry = selected ?: return
         val repo = repoForId(entry.id) ?: return
         val commit = runCatching { repo.repository.resolve(entry.branch)?.name }.getOrNull() ?: entry.branch
-        val key = "${entry.id}@$commit#$localVersion"
+        val key = "${entry.id}@$commit#$localVersion#$filterKey"
         if (key != treeKey) {
-            tree = FileTree(runCatching { filesOf(entry, repo) }.getOrDefault(emptyList()), localFiles(entry.id)?.all().orEmpty())
+            tree = FileTree(runCatching { filesOf(entry, repo) }.getOrDefault(emptyList()).filter(::shows), localFiles(entry.id)?.all().orEmpty().filter(::shows))
             treeKey = key
         }
         revealShown()
@@ -1708,11 +1744,12 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         try {
             val result: Any = withContext(Dispatchers.IO) {
                 val scope = this
+                // بتصفية الملفات المختارة، كما في أندرويد (P5.12)
                 if (mode == SearchMode.NAMES) {
-                    PathSearch.find(filesOf(entry, repo), dir = at, query = q)
+                    PathSearch.find(filesOf(entry, repo).filter(::shows), dir = at, query = q)
                 } else {
                     val matcher = TextMatcher(q, options)
-                    matcher.error ?: repo.searchText(entry.branch, at, matcher, cancelled = { !scope.isActive })
+                    matcher.error ?: repo.searchText(entry.branch, at, matcher, include = ::shows, cancelled = { !scope.isActive })
                 }
             }
             when (result) {
@@ -1744,8 +1781,11 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     }
 
     fun updateSettings(f: (ViewSettings) -> ViewSettings) {
+        val filter = filterKey
         update { it.copy(settings = f(it.settings)) }
         Lang.apply(state.settings.language)
+        // تصفية أخرى: قائمة المجلد والشجرة تُقرأ بها من جديد (P5.12)
+        if (filterKey != filter) load()
     }
 
     // ───── السجلّ ─────
@@ -1766,8 +1806,34 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
         } ?: entry?.branch
         history = if (entry == null || path == null || rev == null) emptyList()
         else runCatching { repoForId(entry.id)?.fileHistory(rev, path) }.getOrNull().orEmpty()
-        // اختيار «commit آخر» لسجلّ لم يعد معروضاً (ملف آخر) يُلغى
+        // اختيار «commit آخر» أو مرجع لسجلّ لم يعد معروضاً (ملف آخر) يُلغى
         if (history.none { it.commit.id == historyPick?.commit?.id }) historyPick = null
+        if (history.none { it.commit.id == historyReference?.commit?.id }) historyReference = null
+    }
+
+    /** موضع المرجع في السجلّ: الحالية (0) ما لم يُختر غيرها. */
+    fun historyRefIndex(): Int = historyReference?.let { r -> history.indexOfFirst { it.commit.id == r.commit.id } }?.takeIf { it >= 0 } ?: 0
+
+    /** يجعل [fc] مرجع السجلّ؛ الحالية (أو null) تعيده إلى الأصل. */
+    fun useHistoryReference(fc: FileCommit?) {
+        historyReference = fc?.takeIf { it.commit.id != history.firstOrNull()?.commit?.id }
+    }
+
+    /** سطور هذا الملف المضافة والمحذوفة في commit [fc] وحده (من خيط خلفي). */
+    fun historyOwnCounts(fc: FileCommit): Pair<Int, Int>? {
+        val entry = selected ?: return null
+        return runCatching { repoForId(entry.id)?.commitLineCounts(fc.commit, fc.path) }.getOrNull()
+    }
+
+    /** الأعداد التراكمية بين السطر [index] والمرجع، الأقدم أصل وبمسار الأحدث. null للمرجع نفسه. */
+    fun historyCumulativeCounts(index: Int): Pair<Int, Int>? {
+        val entry = selected ?: return null
+        val ref = historyRefIndex()
+        if (index == ref) return null
+        val fc = history.getOrNull(index) ?: return null
+        val r = history.getOrNull(ref) ?: return null
+        val (older, newer) = if (index > ref) fc to r else r to fc
+        return runCatching { repoForId(entry.id)?.lineCountsBetween(older.commit.id, newer.commit.id, newer.path) }.getOrNull()
     }
 
     fun historyVersion(fc: FileCommit) {
@@ -1806,7 +1872,7 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
             is Location.Diff -> l.path to l.rev
             else -> return
         }
-        FileHistory.tap(entry.id, path, rev, history, history.indexOf(fc))?.let(::navigate)
+        FileHistory.tap(entry.id, path, rev, history, history.indexOf(fc), historyRefIndex())?.let(::navigate)
     }
 
     /** الملف المعروض مقارنةً بنسخته في هذا الـ commit. */
@@ -2104,32 +2170,46 @@ class DesktopModel(val base: File) : ChromiumViewer.Host {
     }
 
     /**
-     * هدف رابط في المستودع المختار: مجلده ([Location.Dir]) إن كان مجلداً، وإلا ملفه بمرساته وسطره. null إن لم
-     * يكن رابطاً في المستودع.
+     * هدف رابط في الموضع المعروض ([RepoLinks]، كما في أندرويد، P5.12): في نسخته أو في مرجع الرابط، بسطريه، أو
+     * ملف محلي أُضيف باليد، أو ملف فُتح مع ملف من خارج التطبيق. null إن لم يكن رابطاً في مستودع، أو لم يوجد
+     * (ويقال ذلك في شريط الرسائل).
      */
     private fun repoTarget(target: JsonObject): Location? {
         if (target["kind"]?.jsonPrimitive?.contentOrNull != "repo") return null
-        val path = target["path"]?.jsonPrimitive?.contentOrNull.orEmpty()
-        val entry = selected ?: return null
-        val repo = repoForId(entry.id) ?: return null
-        if (path.isEmpty() || repo.listDir(entry.branch, path) != null) return Location.Dir(entry.id, path)
-        return Location.File(
-            entry.id,
-            path,
-            anchor = target["anchor"]?.jsonPrimitive?.contentOrNull,
-            line = target["line"]?.jsonPrimitive?.intOrNull,
+        val link = RepoLinks.Link(
+            path = target["path"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            ref = target["ref"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
+            anchor = target["anchor"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotEmpty() },
+            line = target["line"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
+            lineEnd = target["lineEnd"]?.jsonPrimitive?.intOrNull?.takeIf { it > 0 },
         )
+        val shown = location
+        val repoId = shown?.repoId ?: selected?.id ?: return null
+        val found = if (OpenedFiles.isOpened(repoId)) {
+            RepoLinks.resolveOpened(localFiles(repoId), link)
+        } else {
+            val entry = state.repo(repoId) ?: return null
+            val repo = repoForId(repoId) ?: return null
+            runCatching { RepoLinks.resolve(repoId, entry.branch, repo, localFiles(repoId), shown, link) }.getOrNull()
+        }
+        if (found == null) message = tr("غير موجود في هذه النسخة: ${link.path}", "Not found in this version: ${link.path}")
+        return found
     }
 
-    /** يفتح هدف رابط في التبويب المعروض: المجلد في القائمة، والملف في العارض ومجلده في القائمة. */
+    /**
+     * يفتح هدف رابط في التبويب المعروض: المجلد في القائمة (رأس الفرع)، والملف في العارض ومجلده في القائمة. ملف
+     * فُتح من خارج التطبيق لا قائمة له، فيُفتح في العارض وحده.
+     */
     private fun openTarget(l: Location) {
-        when (l) {
-            is Location.Dir -> goTo(l.path)
-            is Location.File -> {
+        val inList = l.repoId == selectedId && !OpenedFiles.isOpened(l.repoId)
+        when {
+            l is Location.Dir && inList -> goTo(l.path)
+            l is Location.File && inList -> {
                 dir = l.path.substringBeforeLast('/', "")
                 load()
-                open(l.path, l.anchor, l.line)
+                navigate(l)
             }
+            l is Location.Dir -> Unit
             else -> navigate(l)
         }
     }

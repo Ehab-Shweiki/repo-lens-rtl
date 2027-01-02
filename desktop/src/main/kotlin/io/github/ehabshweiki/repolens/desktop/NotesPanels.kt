@@ -106,9 +106,12 @@ private val NOTE_FILTERS: List<Pair<NoteFilter, String>>
         NoteFilter.BOTH to tr("كلاهما", "Both"),
     )
 
-/** زر «الملاحظات» في شريط العارض: أيها يُرسم، وملاحظات الملف كلها في لوحتها. */
+/**
+ * زر «الملاحظات» في شريط العارض: أيها يُرسم، وملاحظات الملف كلها في لوحتها، والملاحظات عبر GitHub في
+ * الإعدادات ([onSync]، كأندرويد، P5.12).
+ */
 @Composable
-fun NotesMenu(model: DesktopModel, onAll: () -> Unit) {
+fun NotesMenu(model: DesktopModel, onAll: () -> Unit, onSync: () -> Unit) {
     var open by remember { mutableStateOf(false) }
     val count = model.fileNotes.size
     Box {
@@ -129,6 +132,7 @@ fun NotesMenu(model: DesktopModel, onAll: () -> Unit) {
                 enabled = count > 0,
                 onClick = { open = false; onAll() },
             )
+            DropdownMenuItem(text = { Text(tr("الملاحظات عبر GitHub…", "Notes on GitHub…")) }, onClick = { open = false; onSync() })
         }
     }
 }
@@ -199,6 +203,7 @@ fun NoteComposer(
     onCancel: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
+    synced: Boolean = false,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
@@ -252,7 +257,12 @@ fun NoteComposer(
                 },
             )
             Text(
-                tr("على هذا الجهاز وحده، لا تُرسَل إلى GitHub. Ctrl+Enter للحفظ.", "Kept on this device only, never sent to GitHub. Ctrl+Enter to save."),
+                // منذ P4.52 قد تُزامَن الملاحظات (مشفّرة) عبر gist: النص يقول ما يحدث لها الآن (P5.12)
+                if (synced) {
+                    tr("تُزامَن مشفّرةً عبر gist في حساب GitHub. Ctrl+Enter للحفظ.", "Synced, encrypted, through a gist in your GitHub account. Ctrl+Enter to save.")
+                } else {
+                    tr("على هذا الجهاز وحده ما لم تُشغَّل المزامنة (الإعدادات ← الملاحظات). Ctrl+Enter للحفظ.", "On this device only unless sync is on (Settings → Notes). Ctrl+Enter to save.")
+                },
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 4.dp),
@@ -549,6 +559,7 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
         NoteComposer(
             draft = draft,
             selection = viewer.ui.noteSelection,
+            synced = model.notesSync.state.connected,
             onAdd = { s -> model.addNotePhrase(s)?.let(viewer::holdNoteSelection) },
             onRemove = { i -> model.removeNotePhrase(i)?.let(viewer::dropNoteSelection) },
             onCancel = {
@@ -571,8 +582,10 @@ fun NotesPane(model: DesktopModel, viewer: ChromiumViewer, all: Boolean, onClose
     // ترتيب الـ commits على الفرع لما تذكره الملاحظات (P4.53)
     val repoId = model.location?.repoId
     val entry = repoId?.let { model.state.repo(it) }
-    val numbers by produceState(emptyMap<String, Int>(), repoId, entry?.branch, entry?.lastFetchedAt) {
-        value = repoId?.let { model.commitNumbers(it) }.orEmpty()
+    // وتتبع خيار «أرقام الـ commits» في السجل، كأندرويد (P5.12)
+    val showNumbers = model.state.settings.showCommitNumbers
+    val numbers by produceState(emptyMap<String, Int>(), repoId, entry?.branch, entry?.lastFetchedAt, showNumbers) {
+        value = if (!showNumbers) emptyMap() else repoId?.let { model.commitNumbers(it) }.orEmpty()
     }
     val tapped = viewer.ui.tappedNotes
     val shown = if (all) fileNotes else fileNotes.filter { it.id in tapped }

@@ -45,7 +45,7 @@ private fun Hint(text: String) {
  * ملاحظات مستودع برابط، وروابط الآخرين.
  */
 @Composable
-fun NotesSyncSettings(model: DesktopModel) {
+fun NotesSyncSettings(model: DesktopModel, onAccounts: (() -> Unit)? = null) {
     val ns = model.notesSync
     val sync = ns.state
     val busy = ns.busy
@@ -61,7 +61,9 @@ fun NotesSyncSettings(model: DesktopModel) {
             ),
         )
         if (account == null) {
-            Hint(tr("يلزم حساب GitHub أولاً (زر الحسابات في الأعلى): فيه يُحفظ الـ gist.", "Add a GitHub account first (the Accounts button at the top): the gist lives in it."))
+            Hint(tr("يلزم حساب GitHub أولاً: فيه يُحفظ الـ gist.", "Add a GitHub account first: the gist lives in it."))
+            // كأندرويد (P5.12): الحسابات من هنا، لا من الشريط وحده
+            onAccounts?.let { TextButton(onClick = it) { Text(tr("الحسابات…", "Accounts…")) } }
         } else {
             if (gitHub.size > 1) {
                 Text(tr("الحساب", "Account"), style = MaterialTheme.typography.titleSmall)

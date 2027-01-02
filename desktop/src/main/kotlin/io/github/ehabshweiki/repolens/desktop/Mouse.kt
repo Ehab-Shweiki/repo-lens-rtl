@@ -167,7 +167,7 @@ fun repoMenu(
     add(ContextMenuItem(tr("الحساب: ", "Account: ") + (account?.let(::accountText) ?: tr("بلا حساب", "No account")) + "…") { model.accountFor = entry.id })
     add(ContextMenuItem(tr("تفاصيل التخزين", "Storage details")) { onStorage() })
     add(ContextMenuItem(tr("فتح مجلد النسخة على الجهاز", "Open the local copy's folder")) { model.showStorage(entry) })
-    add(ContextMenuItem(tr("حذف المستودع", "Delete repository")) { model.remove(entry.id) })
+    add(ContextMenuItem(tr("حذف المستودع…", "Delete repository…")) { model.removeFor = entry.id })
 }
 
 /** قائمة الاختصارات (F1)، وما تفعله الفأرة. */

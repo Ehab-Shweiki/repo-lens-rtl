@@ -487,6 +487,22 @@ class DesktopGitHub(private val model: DesktopModel) {
         return pageAt(selected, Location.Dir(selected.id, model.dir))
     }
 
+    /**
+     * رابط الملف المعروض بنسخته على موقع المستودع، ليُنسخ ويُرسل (كـ «مشاركة الرابط» في أندرويد، P5.12). null
+     * لملف محلي أو لمقارنة جهتها الجديدة محلية أو لموقع لا تُعرف صيغته.
+     */
+    fun fileLinkHere(): String? {
+        val loc = model.location ?: return null
+        if (OpenedFiles.isOpened(loc.repoId)) return null
+        val entry = loc.repoId?.let { model.state.repo(it) } ?: return null
+        val s = site(entry) ?: return null
+        return when (loc) {
+            is Location.File -> if (loc.local) null else WebLinks.file(s, loc.rev ?: entry.branch, loc.path)
+            is Location.Diff -> if (loc.localNew) null else WebLinks.file(s, loc.rev ?: entry.branch, loc.path)
+            else -> null
+        }
+    }
+
     /** موقع المعروض، إن كان له موقع: يُعرض زرّه باسمه دون قراءة git في كل رسم. */
     fun siteHere(): RepoSite? {
         // ملف فُتح من خارج التطبيق (P4.51): لا موقع له
