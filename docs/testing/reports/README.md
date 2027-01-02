@@ -8,7 +8,7 @@
 
 | Commit | Date | Step | Viewer tests | Core tests | Device tests | Manual | Report |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| this commit | 2027-01-02 | P6.1 | unchanged | Rust 6 pass (new); desktop 91 pass (1 new) | unchanged | MT-684 - MT-687 **not run** | [P6.1](2027-01-02-p6.1.md) |
+| `10dd548` | 2027-01-02 | P6.1 | unchanged | Rust 6 pass (new); desktop 91 pass (1 new); Windows: both installers installed, probed, started and removed, [measured](2027-01-02-p6.1.md#measured-on-windows) | unchanged | MT-684 - MT-687 **not run** | [P6.1](2027-01-02-p6.1.md) |
 | `4f74885` | 2027-01-02 | P4.58 | 136 pass | 317 pass (8 new); desktop 90 pass (2 new) | not run (the emulator was not used) | MT-680 - MT-683 **not run** | [P4.58](2027-01-02-p4.58.md) |
 | `816f6da` | 2027-01-02 | P4.57 | 136 pass | 309 pass (1 new); desktop 88 pass | not run (the emulator was not used) | MT-677 - MT-679 **not run** | [P4.57](2027-01-02-p4.57.md) |
 | `c7bf8f0` | 2027-01-02 | P5.13 | not changed | desktop 88 pass (3 new) | not changed | MT-674 - MT-676 **not run** | [P5.13](2027-01-02-p5.13.md) |

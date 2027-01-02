@@ -35,8 +35,25 @@ for the language (Arabic, right to left), the display and speed.
 
   So the weight is the JVM's process and the unpacked Chromium, not the browser engine. Tauri on Windows has no
   JVM, no Node and no Chromium of its own; WebView2 runs Chromium's helpers as Electron does, so its memory
-  should stay near those helpers. That is measured on Windows in P6.1. For scale, VS Code's user installer
+  should stay near those helpers. Measured on Windows in P6.1, below. For scale, VS Code's user installer
   (Electron) is 261.9 MB (1.151.1), the 0.3.6 MSI 299.5 MB.
+- **Measured on Windows on 2027-01-02** ([P6.1](../testing/reports/2027-01-02-p6.1.md#measured-on-windows), the CI
+  run of `10dd548`, GitHub's `windows-latest` runner; each app installed from its installer; memory of the
+  process tree):
+
+  | | RepoLens RTL (Tauri, WebView2) | RepoLens RTL Classic (Compose, JCEF) |
+  | --- | --- | --- |
+  | Installer | **5.1 MB** (`.exe`, NSIS) | 285.7 MB (`.msi`) |
+  | Installed | **7.8 MB** | 363.2 MB |
+  | Written by the first start (data folder) | **5.2 MB** (WebView2's profile) | 373.1 MB (Chromium unpacked, and the rest) |
+  | First start, a new data folder, to the README drawn | **7.0 s** | 16.8 s |
+  | A later start, to the README drawn | **1.0 s** | not measured: its window alone took 2.6 s |
+  | A later start, to the window | **0.09 s** | 2.6 s |
+  | Memory, the README drawn: private / working set, 7 processes each | **128 MB** / 354 MB | 526 MB / 633 MB |
+  | Memory, 8 s after a start as a user starts it | **110 MB** / 316 MB | 470 MB / 470 MB |
+  | Hosts asked, besides its own | `config.edge.skype.com`, `ecs.nel.measure.office.net` | none but the two reserved names; nothing from Google |
+
+  So the Tauri app is clearly smaller and faster: the gate of P6.1 is met.
 - **Windows 10 and 11 ship WebView2** (Microsoft Edge's Chromium, the Evergreen runtime). An installer can bring
   its bootstrapper for a machine that lacks it.
 - Versions on 2027-01-02 (crates.io, NuGet): `tauri` 2.13.1 (its bundler makes MSI with WiX, and NSIS), `wry`
@@ -99,15 +116,16 @@ display, and that is web either way.
 
 ## Consequences
 
-- **Smaller and faster, to be measured.** No JVM and no bundled Chromium: an installer of tens of megabytes
-  instead of 299 MB, and a start without unpacking. P6.1 measures it against the Compose app: installer size,
-  time to the first drawn file, memory. If it is not clearly better, the plan is revisited before P6.2.
+- **Smaller and faster, measured in P6.1.** No JVM and no bundled Chromium: an installer of 5.1 MB instead
+  of 285.7 MB, a later start that draws the README in 1.0 s where the Compose app shows its window in 2.6 s,
+  and a quarter of its private memory with the README drawn (128 MB against 526 MB). Had it not been clearly
+  better, the plan would have been revisited before P6.2.
 - **Two cores for a while.** Android keeps the Kotlin `core`; Windows gets a Rust one. Their behaviour is kept
   equal by shared cases: JSON fixtures and expected results written once and run by both test suites. Later the
   Rust core could serve Android too, through UniFFI; that is not decided here.
 - **WebView2 is Microsoft's.** It may call Microsoft's services (SmartScreen, updates) as JCEF called Google's.
   P6.1 records WebView2's network like the `desktop` job records Chromium's, and turns off what can be turned
-  off. A machine without WebView2 gets it from the installer's bootstrapper.
+  off. On Windows it asked `config.edge.skype.com` and `ecs.nel.measure.office.net`. A machine without WebView2 gets it from the installer's bootstrapper.
 - **The Compose app stays until phase 6 is done**: it is still the Windows app in the releases, and fixes go to
   it. Both are built in CI meanwhile.
 - The port is large (about 21,000 lines of Kotlin behind two apps' worth of screens). It is split into steps that
